@@ -1,6 +1,6 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=93d9eba0';
-import { cronNext } from './cron.js?v=93d9eba0';
+import { supabase } from './auth.js?v=8ef67ff0';
+import { cronNext } from './cron.js?v=8ef67ff0';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -362,6 +362,25 @@ export async function wakeScripts() {
 
 // Every run's cost since a moment, for the spending chart: which funnel and agent, when, what it cost
 // at API prices and its share of the plan's limit (Codex as logged; Claude at the measured rate).
+// The starts Goalcraft made of each role over the last week, "funnel id|agent" → { all, other, apps }:
+// other are those not on its schedule (answers to messages, the person's answers, Run now), apps how many
+// each app took. The limits' forecast takes the role's other starts on at that pace, apart from its
+// schedule's, and a run's share of a quota over the starts its app took.
+export async function launchCounts() {
+  const { data, error } = await all(() => supabase.from('role_launches').select('funnel_id, agent, reason, app')
+    .not('started_at', 'is', null).gte('started_at', new Date(Date.now() - 7 * DAY).toISOString()).order('started_at'));
+  if (error) throw error;
+  const out = new Map();
+  for (const l of data) {
+    const k = `${l.funnel_id}|${l.agent}`, x = out.get(k) ?? { all: 0, other: 0, apps: {} };
+    x.all++;
+    if (l.reason !== 'schedule') x.other++;
+    if (l.app) x.apps[l.app] = (x.apps[l.app] ?? 0) + 1;
+    out.set(k, x);
+  }
+  return out;
+}
+
 export async function spending(from) {
   const { data, error } = await all(() => supabase.from('agent_usage')
     .select('funnel_id, agent, app, model, started_at, cost_usd, limit_used')

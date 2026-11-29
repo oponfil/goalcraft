@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=93d9eba0';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=93d9eba0';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=93d9eba0';
-import { cronCount, cronTimes } from './cron.js?v=93d9eba0';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=8ef67ff0';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=8ef67ff0';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=8ef67ff0';
+import { cronCount, cronTimes } from './cron.js?v=8ef67ff0';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -536,9 +536,13 @@ export function mountDashboard(funnels, opts = {}) {
       roles.set(k, x);
       if (r.limit != null && r.cost) { const z = perUsd.get(r.quota) ?? { pct: 0, usd: 0 }; z.pct += r.limit; z.usd += r.cost; perUsd.set(r.quota, z); }
     }
+    // A run is a start Goalcraft made, where the role has them (an app may log several records a run, as
+    // Grok Bot does by the hour): a run's share of a quota is the role's week on it over its starts on that
+    // app; its run in $, its week's cost over all its starts.
     const perRun = (k, quota) => {
-      const x = roles.get(k), y = x?.q.get(quota), z = perUsd.get(quota);
-      return y?.n ? y.pct / y.n : x?.priced && z?.usd ? (x.usd / x.priced) * z.pct / z.usd : 0;
+      const x = roles.get(k), y = x?.q.get(quota), z = perUsd.get(quota), c = launchCounts?.get(k), on = c?.apps[quota.split(':')[0]];
+      if (y?.n) return y.pct / (on || y.n);
+      return x?.priced && z?.usd ? (x.usd / (c?.all || x.priced)) * z.pct / z.usd : 0;
     };
     const quotaKey = ex => (ex.app === 'antigravity' ? `antigravity:${/^(gemini|orchestrator)/i.test(ex.model || '') ? 'gemini' : 'claude-gpt'}` : ex.app);
     // Each limit as it goes: used now, its next reset; at it, where it got to and when it passed 100%.
@@ -553,8 +557,10 @@ export function mountDashboard(funnels, opts = {}) {
       const scheduled = !!(l?.schedule && l.schedule_on), tz = l?.time_zone ?? 'Asia/Ho_Chi_Minh';
       if (!scheduled && a.state === 'pause') continue;
       const times = scheduled ? cronTimes(l.schedule, tz, now, until) : [];
-      // The rest at last week's pace: its runs then beyond those its schedule had.
-      const extra = Math.max(0, (x?.runs ?? 0) - (scheduled ? cronCount(l.schedule, tz, now - WEEK, now) : 0)) / WEEK;
+      // The rest at last week's pace: its starts then that weren't on a schedule (the schedule may have
+      // changed since: its old runs aren't counted again); a role Goalcraft didn't start, all its runs.
+      const c = launchCounts?.get(k);
+      const extra = (c ? c.other : scheduled ? Math.max(0, (x?.runs ?? 0) - cronCount(l.schedule, tz, now - WEEK, now)) : x?.runs ?? 0) / WEEK;
       if (extra > 0) for (let t = now + 0.5 / extra; t <= until; t += 1 / extra) times.push(t);
       for (const t of times) runs.push({ t, k, l, exs });
     }
@@ -730,9 +736,10 @@ export function mountDashboard(funnels, opts = {}) {
   // The spending as last read (a year of runs, a few seconds to load): the card shows it at once and
   // reads it again behind, redrawn only if something changed. Read once in the background after the
   // board loads too, so even its first opening doesn't wait.
-  let spendCache = null, spendLoading = null;
-  const loadSpend = () => (spendLoading ??= Promise.all([opts.spending(Date.now() - 366 * 864e5), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null])
-    .then(([rows, scripts]) => { markScripts(scripts); return (spendCache = { rows, scripts, sig: `${rows.length}|${rows.at(-1)?.at}|${rows.reduce((n, r) => n + (r.cost ?? 0), 0)}|${JSON.stringify(scripts)}` }); })
+  let spendCache = null, spendLoading = null, launchCounts = null;
+  const loadSpend = () => (spendLoading ??= Promise.all([opts.spending(Date.now() - 366 * 864e5), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null,
+    opts.launchCounts ? opts.launchCounts().catch(() => null) : null])
+    .then(([rows, scripts, counts]) => { markScripts(scripts); launchCounts = counts ?? launchCounts; return (spendCache = { rows, scripts, sig: `${rows.length}|${rows.at(-1)?.at}|${rows.reduce((n, r) => n + (r.cost ?? 0), 0)}|${JSON.stringify(scripts)}|${JSON.stringify([...(counts ?? [])])}` }); })
     .finally(() => { spendLoading = null; }));
   if (opts.spending) setTimeout(() => loadSpend().catch(() => {}), 3000);
   async function showSpend(e) {
