@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=4d6acb5b';
-import vi from './lang/vi.js?v=4d6acb5b';
-import ja from './lang/ja.js?v=4d6acb5b';
-import pt from './lang/pt.js?v=4d6acb5b';
-import tr from './lang/tr.js?v=4d6acb5b';
-import ko from './lang/ko.js?v=4d6acb5b';
+import es from './lang/es.js?v=c520e246';
+import vi from './lang/vi.js?v=c520e246';
+import ja from './lang/ja.js?v=c520e246';
+import pt from './lang/pt.js?v=c520e246';
+import tr from './lang/tr.js?v=c520e246';
+import ko from './lang/ko.js?v=c520e246';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -160,9 +160,9 @@ const STRINGS = {
   'guide.question.h': L('Question', 'Вопрос', '问题', 'คำถาม'),
   'guide.question': L('An agent waits for your answer. Click it to reply.', 'Агент ждёт вашего ответа. Нажмите, чтобы ответить.', '智能体在等你回复。点击即可回复。', 'เอเจนต์กำลังรอคำตอบจากคุณ คลิกเพื่อตอบ'),
   'guide.asleep.h': L('Asleep', 'Спит', '休眠', 'หลับอยู่'),
-  'guide.asleep': L('Resting until its next run; the timer counts down.', 'Отдыхает до следующего запуска; таймер отсчитывает время.', '休息到下次运行；计时器在倒数。', 'พักจนถึงรอบถัดไป ตัวจับเวลากำลังนับถอยหลัง'),
+  'guide.asleep': L('Resting until its next run; the timer counts down.', 'Отдыхает до следующего прогона; таймер отсчитывает время.', '休息到下次运行；计时器在倒数。', 'พักจนถึงรอบถัดไป ตัวจับเวลากำลังนับถอยหลัง'),
   'guide.work.h': L('Agent at work', 'Агент за работой', '工作中的智能体', 'เอเจนต์กำลังทำงาน'),
-  'guide.work': L('+N is what its current run added.', '+N — сколько добавил текущий запуск.', '+N 是本次运行新增的数量。', '+N คือสิ่งที่รอบปัจจุบันเพิ่มเข้ามา'),
+  'guide.work': L('+N is what its current run added.', '+N — сколько добавил текущий прогон.', '+N 是本次运行新增的数量。', '+N คือสิ่งที่รอบปัจจุบันเพิ่มเข้ามา'),
   'guide.results.h': L('Results', 'Результаты', '成果', 'ผลลัพธ์'),
   'guide.results': L('One per result the goal needs; filled ones are done.', 'По одному на каждый нужный результат; заполненные — уже получены.', '目标需要的每个成果一个；已填满的表示已完成。', 'หนึ่งช่องต่อผลลัพธ์ที่เป้าหมายต้องการ ช่องที่เต็มคือได้แล้ว'),
   'guide.prediction.h': L('Prediction', 'Прогноз', '预测', 'การคาดการณ์'),
@@ -241,10 +241,10 @@ const STRINGS = {
 
 5. Просыпайся сразу. Если ты работаешь на моём компьютере (Claude Code, Codex), предложи поставить скрипт пробуждения Goalcraft: он за секунды будит тебя и других агентов здесь, когда я пишу кому-то из вас, отвечаю на вопрос или агент пропускает запуск. С моего согласия поставь его через Goalcraft; если скрипт уже стоит — пропусти это.
 
-6. На каждом запуске (как показывать, что ты работаешь, спрашиваешь или спишь, — в инструкциях Goalcraft):
+6. На каждом прогоне (как показывать, что ты работаешь, спрашиваешь или спишь, — в инструкциях Goalcraft):
 - Начни с заметок воронки. Держи их актуальными и короткими: записывай договорённости и всё важное, а устаревшее и неважное удаляй.
 - Прочитай воронку в Goalcraft и, если можешь, её список; сверь числа. Если расходятся — обнови Goalcraft и скажи, откуда разница.
-- Проверь рабочих агентов: кто давно молчит, кто проспал запуск, кто ждёт моего ответа.
+- Проверь рабочих агентов: кто давно молчит, кто проспал прогон, кто ждёт моего ответа.
 - Найди узкое место: этап с самой низкой конверсией или без движения, отставание от темпа цели.
 - Запиши итог прогона в Goalcraft: статус (всё в порядке, узкое место или рекомендация) и одну короткую строку о нём — он виден у тебя на дашборде.
 - Веди в Goalcraft список моих дел по этой воронке: то, что могу сделать только я (тестовое задание, анкета, ответ рекрутеру), от самого срочного; убирай неактуальное и отмечай сделанное.
@@ -350,7 +350,7 @@ const STRINGS = {
   'board.lastSignal': L((ago) => `Last signal ${ago} ago.`, (ago) => `Последний сигнал ${ago} назад.`, (ago) => `最后一次信号是 ${ago}前。`, (ago) => `สัญญาณล่าสุดเมื่อ ${ago}ที่แล้ว`),
   'board.silent': L((n) => `Agents not heard from in time: ${n}`, (n) => `Не вышли на связь вовремя: ${n}`, (n) => `未按时联系的智能体：${n}`, (n) => `เอเจนต์ที่ไม่ติดต่อตามเวลา: ${n}`),
   'board.lost': L((who) => `No word from ${who}`, (who) => `${who} не выходит на связь`, (who) => `${who} 没有消息`, (who) => `ไม่มีสัญญาณจาก ${who}`),
-  'board.runs': L('Previous runs', 'Предыдущие запуски', '之前的运行', 'การรันก่อนหน้า'),
+  'board.runs': L('Previous runs', 'Предыдущие прогоны', '之前的运行', 'การรันก่อนหน้า'),
   'board.runParts': L((n) => `${n} starts together: the run, then what came back to it (answers to its questions, agents' replies, and on a schedule messages)`, (n) => `Вместе ${n} ${[2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'запуска' : 'запусков'}: прогон и то, что пришло к нему (ответы на его вопросы, ответы агентов, а по расписанию и сообщения)`, (n) => `共 ${n} 次启动：一次运行，以及回到它的内容（对其问题的回答、其他智能体的回复，按计划时还有消息）`, (n) => `รวม ${n} ครั้ง: การรันหนึ่งครั้ง และสิ่งที่ตอบกลับมา (คำตอบต่อคำถาม คำตอบจากเอเจนต์อื่น และข้อความเมื่อมีกำหนดเวลา)`),
   'board.onComputer': L((pc) => `computer ${pc}`, (pc) => `компьютер ${pc}`),
   'board.noGrokHere': L((pc) => `Grok Bot isn't set up on ${pc}: open it on a computer that has it.`, (pc) => `Grok Bot не установлен на компьютере ${pc}: откройте его там, где он есть.`),
@@ -383,11 +383,11 @@ const STRINGS = {
   'spend.all': L('Total', 'Всего', '合计', 'รวม'),
   'spend.allFunnels': L('All funnels', 'Все воронки', '全部漏斗', 'ทุกกรวย'),
   'spend.pick': L('Show this funnel only', 'Показать только эту воронку', '只看这个漏斗', 'แสดงเฉพาะกรวยนี้'),
-  'spend.runs': L((n) => `${n} run${n === 1 ? '' : 's'}`, (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'запуск' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'запуска' : 'запусков'}`, (n) => `${n} 次运行`, (n) => `${n} ครั้ง`),
+  'spend.runs': L((n) => `${n} run${n === 1 ? '' : 's'}`, (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'прогон' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'прогона' : 'прогонов'}`, (n) => `${n} 次运行`, (n) => `${n} ครั้ง`),
   'spend.limits': L('Limits', 'Лимиты', '额度', 'โควตา'),
   'spend.plan': L('By role until the resets', 'По ролям до сбросов'),
   'spend.planBy.name': L('Role', 'Роль'),
-  'spend.planBy.runs': L('Runs', 'Запуски'),
+  'spend.planBy.runs': L('Runs', 'Прогоны'),
   'spend.planBy.usd': L('$', '$'),
   'spend.planBy.pct': L('Of the quotas', 'Квот всего'),
   'spend.planSched': L((sched, manual) => `On the schedule: ${sched}${manual ? `\nRun now: ${manual}, at last week's pace` : ''}\nMessages, answers to its questions and agents' replies are part of the runs: in their $ and share of the quotas`,
@@ -436,12 +436,12 @@ const STRINGS = {
   'wake.agentsTip': L((span, list) => `Runs counted here ${span}:\n${list}`, (span, list) => `Запуски, учтённые здесь ${span}:\n${list}`, (span, list) => `${span}在此统计的运行：\n${list}`, (span, list) => `การรันที่นับที่นี่${span}:\n${list}`),
   // The time the counts above cover, as the spending chart's hour / day / week switch says.
   'wake.span': L({ h: 'in the last hour', d: 'in the last day', w: 'in the last week' }, { h: 'за час', d: 'за день', w: 'за неделю' }, { h: '近一小时', d: '近一天', w: '近一周' }, { h: 'ในชั่วโมงที่ผ่านมา', d: 'ในวันที่ผ่านมา', w: 'ในสัปดาห์ที่ผ่านมา' }),
-  'wake.noAgents': L((span) => `no runs counted ${span}`, (span) => `${span.charAt(0).toUpperCase() + span.slice(1)} запусков не было`, (span) => `${span}没有统计到运行`, (span) => `ไม่มีการรัน${span}`),
+  'wake.noAgents': L((span) => `no runs counted ${span}`, (span) => `${span.charAt(0).toUpperCase() + span.slice(1)} прогонов не было`, (span) => `${span}没有统计到运行`, (span) => `ไม่มีการรัน${span}`),
   'wake.oldComputer': L('A computer (old script)', 'Компьютер (старый скрипт)', '一台电脑（旧脚本）', 'คอมพิวเตอร์ (สคริปต์เก่า)'),
   'hist.failed': L('Could not load the history.', 'Не удалось загрузить историю.', '无法加载历史。', 'โหลดประวัติไม่สำเร็จ'),
   'board.moreQuestions': L((n) => `${n} more question${n === 1 ? '' : 's'}`, (n) => `Ещё вопросов: ${n}`, (n) => `还有 ${n} 个问题`, (n) => `อีก ${n} คำถาม`),
   'nav.tanksGrow': L('Tanks grow with items', 'Баки растут с количеством', '储罐随数量增长', 'ถังขยายตามจำนวน'),
-  'board.perRunWeek': L((p, w) => `${p} per run, ${w} a week`, (p, w) => `${p} за запуск, ${w} за неделю`, (p, w) => `每次运行 ${p}，每周 ${w}`, (p, w) => `${p} ต่อครั้ง, ${w} ต่อสัปดาห์`),
+  'board.perRunWeek': L((p, w) => `${p} per run, ${w} a week`, (p, w) => `${p} за прогон, ${w} за неделю`, (p, w) => `每次运行 ${p}，每周 ${w}`, (p, w) => `${p} ต่อครั้ง, ${w} ต่อสัปดาห์`),
   'board.usageCost': L((c) => `${c} at API prices`, (c) => `${c} по ценам API`, (c) => `按 API 价格 ${c}`, (c) => `${c} ตามราคา API`),
   'board.usageShare': L((p) => `${p} of limit`, (p) => `${p} лимита`, (p) => `占额度 ${p}`, (p) => `${p} ของโควตา`),
   'board.openTip': L((a, b, d) => `Total ${a} · open ${b} · dropped ${d}`, (a, b, d) => `Всего ${a} · в работе ${b} · выбыли ${d}`, (a, b, d) => `共 ${a} · 进行中 ${b} · 已流失 ${d}`, (a, b, d) => `ทั้งหมด ${a} · กำลังดำเนินการ ${b} · หลุดไป ${d}`),
@@ -473,7 +473,7 @@ const STRINGS = {
   'launch.weekly': L((day, at) => `weekly: ${day}, ${at}`, (day, at) => `раз в неделю: ${day}, ${at}`),
   'launch.everyH': L((n, at) => `every ${n} h from ${at}`, (n, at) => `каждые ${n} ч с ${at}`),
   'launch.guide': L('Instructions', 'Инструкция'),
-  'launch.guideTip': L('Open the prompt for the agent: what the role does on every run. Each run starts by reading it.', 'Открыть промпт для агента: что роль делает на каждом запуске. Агент читает его в начале каждого запуска.'),
+  'launch.guideTip': L('Open the prompt for the agent: what the role does on every run. Each run starts by reading it.', 'Открыть промпт для агента: что роль делает на каждом прогоне. Агент читает его в начале каждого прогона.'),
   'launch.schedule': L('On schedule', 'По расписанию'),
   'launch.scheduleTip': L('On: the role runs at these times, and what its agent says about its next run is ignored.\nOff: its agent says when it wakes up; if it names no time, the role is on pause.', 'Включено: роль запускается в это время, а то, когда агент сам хочет проснуться, не учитывается.\nВыключено: агент сам говорит, когда проснуться; не назвал время — роль на паузе.'),
   'launch.times': L('Times, e.g. 9:00, 18:00 (or a cron)', 'Время, например 9:00, 18:00 (или cron)'),
@@ -489,7 +489,7 @@ const STRINGS = {
   'launch.noSchedule': L('No schedule: the agent says when it runs next; if it names no time, the role is on pause.', 'Без расписания агент сам говорит, когда проснуться; не назвал время — роль на паузе.'),
   'launch.even': L('Evenly by the plans\' quotas', 'Равномерно по квотам'),
   'launch.inOrder': L('In order', 'По порядку'),
-  'launch.evenTip': L((n) => `Now: evenly by the quotas. Each run goes to the executor whose plan's quota would go unused soonest.\nOff: in order, the first in the list whose plan has used under ${n}% of its quota.`, (n) => `Сейчас: равномерно по квотам. Каждый запуск берёт исполнитель, чья квота быстрее всего пропадёт неиспользованной.\nВыключить: по порядку, первый в списке, у кого израсходовано меньше ${n}% квоты.`),
+  'launch.evenTip': L((n) => `Now: evenly by the quotas. Each run goes to the executor whose plan's quota would go unused soonest.\nOff: in order, the first in the list whose plan has used under ${n}% of its quota.`, (n) => `Сейчас: равномерно по квотам. Каждый прогон берёт исполнитель, чья квота быстрее всего пропадёт неиспользованной.\nВыключить: по порядку, первый в списке, у кого израсходовано меньше ${n}% квоты.`),
   'launch.orderTip': L((n) => `Now: in order. Each run goes to the first in the list whose plan has used under ${n}% of its quota.\nOn: evenly by the quotas, to the executor whose quota would go unused soonest.`, (n) => `Сейчас: по порядку. Запуск берёт первый в списке, у кого израсходовано меньше ${n}% квоты.\nВключить: равномерно по квотам, к тому, чья квота быстрее всего пропадёт неиспользованной.`),
   'launch.computer': L('Computer', 'Компьютер'),
   'launch.computerTip': L('The computer the role starts on.', 'Компьютер, на котором запускается роль.'),
@@ -501,7 +501,7 @@ const STRINGS = {
   'launch.drag': L('Drag to change the order', 'Перетащите, чтобы поменять порядок'),
   'launch.botNeeded': L('Grok Bot needs its bot id to run the role.', 'Для Grok Bot укажите id бота.'),
   'launch.newChat': L('New chat', 'Новая беседа'),
-  'launch.newChatTip': L('Every run in a new conversation; unticked, it goes on in the last one when there is one.', 'Каждый запуск — новая беседа; без галочки продолжает последнюю, если она есть.'),
+  'launch.newChatTip': L('Every run in a new conversation; unticked, it goes on in the last one when there is one.', 'Каждый прогон — новая беседа; без галочки продолжает последнюю, если она есть.'),
   'launch.full': L('Full access', 'Полный доступ'),
   'launch.fullTip': L('Everything allowed without asking: nobody is there to approve during a scheduled run. Unticked, the app\'s own defaults apply.', 'Всё разрешено без подтверждения: при запуске по расписанию подтвердить некому. Без галочки действуют настройки самого приложения.'),
   'launch.inBot': L('The bot that works the role. Its model and access are set in the bot itself.', 'Бот, который работает за роль. Модель и доступ задаются в самом боте.'),
@@ -536,7 +536,7 @@ const STRINGS = {
   'launch.failed': L('failed to start', 'не запустился'),
   'launch.addedBefore': L((n) => `Added before that: ${n}`, (n) => `До этого успел добавить: ${n}`),
   'board.noRuns': L('No runs recorded yet.', 'Запусков пока не записано.', '还没有记录到运行。', 'ยังไม่มีการรันที่บันทึกไว้'),
-  'board.runsFailed': L('Could not load the runs.', 'Не удалось загрузить запуски.', '无法加载运行记录。', 'โหลดการรันไม่สำเร็จ'),
+  'board.runsFailed': L('Could not load the runs.', 'Не удалось загрузить прогоны.', '无法加载运行记录。', 'โหลดการรันไม่สำเร็จ'),
   'board.paused': L((who) => `${who} is paused`, (who) => `${who} на паузе`, (who) => `${who} 已暂停`, (who) => `${who} หยุดชั่วคราว`),
   'board.pausedLimit': L((n, t) => (t ? `${n} limit used up, resets in ${t}` : `${n} limit used up`), (n, t) => (t ? `Лимит ${n} исчерпан, сброс через ${t}` : `Лимит ${n} исчерпан`), (n, t) => (t ? `${n} 额度已用完，${t}后重置` : `${n} 额度已用完`), (n, t) => (t ? `โควตา ${n} หมดแล้ว รีเซ็ตในอีก ${t}` : `โควตา ${n} หมดแล้ว`)),
   'board.loading': L('Loading…', 'Загрузка…', '加载中…', 'กำลังโหลด…'),

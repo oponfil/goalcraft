@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=4d6acb5b';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=4d6acb5b';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=4d6acb5b';
-import { cronCount, cronTimes } from './cron.js?v=4d6acb5b';
-import { runsIn } from './runs.js?v=4d6acb5b';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=c520e246';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=c520e246';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=c520e246';
+import { cronCount, cronTimes } from './cron.js?v=c520e246';
+import { runsIn, runStart } from './runs.js?v=c520e246';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -812,13 +812,15 @@ export function mountDashboard(funnels, opts = {}) {
   const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
   const loadSpend = (full = !opts.spendingSince) => {  // a board that can't say when its spending began (the demo) reads it all
     const k = full ? 'full' : 'recent';
-    return (spendLoading[k] ??= timeout(Promise.all([opts.spending(Date.now() - (full ? 366 * 864e5 : RECENT)), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null,
-      opts.launchCounts ? opts.launchCounts().catch(() => null) : null, !full && opts.spendingSince ? opts.spendingSince().catch(() => null) : null]), full ? 60000 : 20000)
-      .then(([rows, scripts, counts, since]) => {
+    const from = Date.now() - (full ? 366 * 864e5 : RECENT);
+    return (spendLoading[k] ??= timeout(Promise.all([opts.spending(from), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null,
+      opts.launchCounts ? opts.launchCounts().catch(() => null) : null, !full && opts.spendingSince ? opts.spendingSince().catch(() => null) : null,
+      opts.launches ? opts.launches(from).catch(() => null) : null]), full ? 60000 : 20000)
+      .then(([rows, scripts, counts, since, starts]) => {
         markScripts(scripts);
         launchCounts = counts ?? launchCounts;
         spendSince = since ?? spendSince;
-        return (spendCache[k] = { rows, scripts, full, sig: `${rows.length}|${rows.at(-1)?.at}|${rows.reduce((n, r) => n + (r.cost ?? 0), 0)}|${JSON.stringify(scripts)}|${JSON.stringify([...(counts ?? [])])}` });
+        return (spendCache[k] = { rows, scripts, full, starts, sig: `${rows.length}|${rows.at(-1)?.at}|${rows.reduce((n, r) => n + (r.cost ?? 0), 0)}|${JSON.stringify(scripts)}|${JSON.stringify([...(counts ?? [])])}|${starts?.length}|${starts?.at(-1)?.at}` });
       })
       .finally(() => { spendLoading[k] = null; }));
   };
@@ -829,12 +831,12 @@ export function mountDashboard(funnels, opts = {}) {
     const body = pop.querySelector('.hist-body');
     // The year once it was read for a longer period, else the 31 days.
     const shown = spendCache.full ?? spendCache.recent;
-    if (shown) spendBody(body, shown.rows, shown.scripts, shown.full);
+    if (shown) spendBody(body, shown.rows, shown.scripts, shown.full, shown.starts);
     let fresh;
     try { fresh = await loadSpend(shown?.full || undefined); } catch { if (!shown && body.isConnected) body.innerHTML = `<p class="pop-note">${esc(t('hist.failed'))}</p>`; return; }
-    if (body.isConnected && fresh.sig !== shown?.sig) spendBody(body, fresh.rows, fresh.scripts, fresh.full);
+    if (body.isConnected && fresh.sig !== shown?.sig) spendBody(body, fresh.rows, fresh.scripts, fresh.full, fresh.starts);
   }
-  function spendBody(body, rows, scripts, full) {
+  function spendBody(body, rows, scripts, full, starts) {
     if (!rows.length) { body.innerHTML = `<p class="pop-note">${esc(t('spend.none'))}</p>${scriptsBlock(scripts)}`; return; }
     // A run's funnel by its id (live) or title (demo); its name as on the board.
     const funnelOf = new Map(scene.funnels.map(f => [f.id ?? f.title, f]));
@@ -860,7 +862,7 @@ export function mountDashboard(funnels, opts = {}) {
       const periods = periodsFor(u, span), shown = periodShown(periods, period);
       if (!full && (!shown || shown * UNIT_MS[u] > RECENT - 864e5)) {
         body.innerHTML = `<div class="pop-loading" role="status" aria-label="${esc(t('board.loading'))}"></div>`;
-        loadSpend(true).then(c => { if (body.isConnected) spendBody(body, c.rows, c.scripts, true); })
+        loadSpend(true).then(c => { if (body.isConnected) spendBody(body, c.rows, c.scripts, true, c.starts); })
           .catch(() => { if (body.isConnected) body.innerHTML = `<p class="pop-note">${esc(t('hist.failed'))}</p>`; });
         return;
       }
@@ -884,12 +886,23 @@ export function mountDashboard(funnels, opts = {}) {
       // Groups, the biggest first (at the bottom of each bar, first in the legend), each with its colour.
       // An agent's runs and cost by service too, for its tip; its colour is the service it spent most on.
       const totals = new Map(), runs = new Map(), byVendor = new Map();
+      const vendorRow = (k, r) => { const v = vendor(r), m = byVendor.get(k) ?? new Map(), x = m.get(v) ?? { runs: 0, cost: 0 }; m.set(v, x); byVendor.set(k, m); return x; };
+      // Runs, as the agent's card counts them (see runStart): the starts Goalcraft made that are runs of
+      // their own, each in the app it ran in, what came back to it (answers, replies, on a schedule the
+      // messages) part of it; a role's records from before Goalcraft first started it (or of one it
+      // doesn't start), each a run.
+      let runsAll = 0;
+      const countRun = r => { const k = groupOf(r); runs.set(k, (runs.get(k) || 0) + 1); runsAll++; if (split === 'agent') vendorRow(k, r).runs++; };
+      const firstStart = new Map(), scheduledRole = new Map();
+      for (const l of starts ?? []) { const k = `${l.funnel}|${l.agent}`; if (!firstStart.has(k)) firstStart.set(k, l.at); }
+      for (const a of scene.agents) scheduledRole.set(`${a.f.id ?? a.f.title}|${a.agent}`, !!(a.launch?.schedule && a.launch.schedule_on));
       for (const r of mine) {
-        const k = groupOf(r); totals.set(k, (totals.get(k) || 0) + value(r)); runs.set(k, (runs.get(k) || 0) + 1);
-        if (split !== 'agent') continue;
-        const v = vendor(r), m = byVendor.get(k) ?? new Map(), x = m.get(v) ?? { runs: 0, cost: 0 };
-        x.runs++; x.cost += value(r); m.set(v, x); byVendor.set(k, m);
+        const k = groupOf(r); totals.set(k, (totals.get(k) || 0) + value(r));
+        if (split === 'agent') vendorRow(k, r).cost += value(r);
+        const first = firstStart.get(`${r.funnel}|${r.agent}`);
+        if (first == null || r.at < first) countRun(r);
       }
+      for (const l of starts ?? []) if (l.at >= from && (!spendState.funnel || l.funnel === spendState.funnel) && runStart(l.reason, scheduledRole.get(`${l.funnel}|${l.agent}`))) countRun(l);
       const vendorsOf = k => [...(byVendor.get(k) ?? new Map())].sort((a, b) => b[1].cost - a[1].cost);
       const agentTip = k => vendorsOf(k).map(([v, x]) => `${v}: ${t('spend.runs', x.runs)} · ${fmt(x.cost)}`).join('\n');
       const groups = [...totals.keys()].sort((a, b) => totals.get(b) - totals.get(a));
@@ -940,8 +953,8 @@ export function mountDashboard(funnels, opts = {}) {
           <div class="hist-plot">${ticks.map(v => `<b style="bottom:${(v / max) * 100}%"></b>`).join('')}
             <div class="hist-bars stacked${n > 60 ? ' dense' : ''}">${bars.map((d, i) => `<span data-tip="${esc(tipOf(d, i))}">${groups.filter(k => cells[i].get(k)).map(k => `<i style="height:${(cells[i].get(k) / max) * 100}%;background:${color.get(k)}"></i>`).join('')}</span>`).join('')}</div></div></div>
         <div class="hist-axis"><span>${esc(short.format(bars[0]))}</span><span>${esc(short.format(bars[n - 1]))}</span></div>
-        <ul class="spend-list">${groups.slice(0, 12).map(k => `<li${split === 'funnel' ? ` data-f="${esc(k)}" class="pick" data-tip="${esc(t('spend.pick'))}"` : split === 'agent' ? ` data-tip="${esc(agentTip(k))}"` : ''}><i style="background:${color.get(k)}"></i><span class="who">${esc(label(k))}</span><span class="n">${esc(t('spend.runs', runs.get(k)))}</span><b>${esc(fmt(totals.get(k)))}</b></li>`).join('')}
-          <li class="total"><i></i><span class="who">${esc(t('spend.all'))}</span><span class="n">${esc(t('spend.runs', mine.length))}</span><b>${esc(fmt(sum))}</b></li></ul>${limitsBlock(rows)}${scriptsBlock(scripts)}`;
+        <ul class="spend-list">${groups.slice(0, 12).map(k => `<li${split === 'funnel' ? ` data-f="${esc(k)}" class="pick" data-tip="${esc(t('spend.pick'))}"` : split === 'agent' ? ` data-tip="${esc(agentTip(k))}"` : ''}><i style="background:${color.get(k)}"></i><span class="who">${esc(label(k))}</span><span class="n">${esc(t('spend.runs', runs.get(k) ?? 0))}</span><b>${esc(fmt(totals.get(k)))}</b></li>`).join('')}
+          <li class="total"><i></i><span class="who">${esc(t('spend.all'))}</span><span class="n">${esc(t('spend.runs', runsAll))}</span><b>${esc(fmt(sum))}</b></li></ul>${limitsBlock(rows)}${scriptsBlock(scripts)}`;
       body.querySelector('details.limits:not(.scripts)')?.addEventListener('toggle', e => { spendState.limitsOpen = e.target.open; });
       body.querySelector('details.limits-plan')?.addEventListener('toggle', e => { e.stopPropagation(); spendState.planOpen = e.target.open; });
       body.querySelector('details.scripts')?.addEventListener('toggle', e => { spendState.scriptsOpen = e.target.open; });

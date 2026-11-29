@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=4d6acb5b';
-import { cronNext } from './cron.js?v=4d6acb5b';
-import { runStart, runsIn } from './runs.js?v=4d6acb5b';
+import { supabase } from './auth.js?v=c520e246';
+import { cronNext } from './cron.js?v=c520e246';
+import { runStart, runsIn } from './runs.js?v=c520e246';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -403,6 +403,15 @@ export async function launchCounts() {
   if (error) throw error;
   // Every start, and by why it was made and by app: its runs, as the card counts them, by runsIn.
   return countStarts(data);
+}
+
+// The starts Goalcraft made since a time (that started): the spending card's runs (see runStart), by funnel,
+// role and app.
+export async function launches(from) {
+  const { data, error } = await all(() => supabase.from('role_launches').select('funnel_id, agent, reason, app, started_at')
+    .not('started_at', 'is', null).gte('started_at', new Date(from).toISOString()).order('started_at'));
+  if (error) throw error;
+  return data.map(l => ({ funnel: l.funnel_id, agent: l.agent, reason: l.reason, app: l.app, at: Date.parse(l.started_at) }));
 }
 
 // When the first run was spent (null for none): which periods the spending card offers, before the
