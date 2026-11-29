@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=8d5fe872';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=8d5fe872';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=8d5fe872';
-import { cronCount } from './cron.js?v=8d5fe872';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=f72c8633';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=f72c8633';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=f72c8633';
+import { cronCount } from './cron.js?v=f72c8633';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1513,7 +1513,10 @@ ${how}` : name;
             ru.cost != null ? fmtCost(ru.cost) : t('board.tokens', fmtTokens(ru.tokens)))}</span>` : '<span class="tok"></span>';
           // On which app and model (a run Goalcraft didn't start: the app its tokens were counted on).
           const app = r.app ?? ru?.app;
-          const by = `<span class="by">${runApp(a, r, app, r.model ?? ru?.model, r.launch?.effort)}</span>`;
+          // A scheduled run's answers to messages that went to another app (its first executor didn't take
+          // them): that app's mark too, with its own chat.
+          const others = (r.members ?? []).slice(1).filter((m, i, all) => m.app && m.app !== app && all.findIndex(x => x.app === m.app) === i);
+          const by = `<span class="by">${runApp(a, r, app, r.model ?? ru?.model, r.launch?.effort)}${others.map(m => runApp(a, m, m.app, m.model ?? m.usage?.model, m.launch?.effort)).join('')}</span>`;
           return `<div class="run-row"><span class="at">${esc(when.format(new Date(r.started_at)))}</span><span class="took"${tookTip}>${esc(took)}</span>
             <span>${found}</span>${by}${tok}</div>`;
         }).join('') : `<div class="pop-note">${esc(t('board.noRuns'))}</div>`);

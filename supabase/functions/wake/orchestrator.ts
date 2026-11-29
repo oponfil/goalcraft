@@ -179,9 +179,10 @@ export async function dispatch(admin: any, user: string, key: Row) {
     for (const l of [...starts]) {
       if (l.claimed_at && !l.started_at && now - Date.parse(l.claimed_at) > SILENT) {
         await end(l, 'not_started', 'the agent did not report work within 10 minutes')
+        // The same start again, for the executors that haven't failed it.
         const { data: again } = await admin.from('role_launches').insert({ funnel_id: l.funnel_id, agent: l.agent, user_id: user, reason: l.reason, due_at: iso(now),
-          chat_url: l.chat_url ?? null, chat_computer: l.chat_computer ?? null }).select('*').single()
-        if (again) starts.push({ ...again, _skip: [l.executor_id, ...(l._skip ?? [])] })
+          chat_url: l.chat_url ?? null, chat_computer: l.chat_computer ?? null, skip_executors: skipAfter(l) }).select('*').single()
+        if (again) starts.push(again)
       } else if (l.started_at && (!p || p.state !== 'work' && p.state !== 'ask' || now - Date.parse(p.updated_at) > SILENT)) {
         await end(l, p && (p.state === 'sleep' || p.state === 'pause') ? 'done' : 'silent')
       }
@@ -250,10 +251,11 @@ export async function dispatch(admin: any, user: string, key: Row) {
     // The one whose turn it is: the oldest waiting.
     const waiting = starts.filter((l: Row) => !l.claimed_at).sort((a: Row, b: Row) => Date.parse(a.due_at) - Date.parse(b.due_at))[0]
     if (waiting && !busy) {
-      // Executors that did not start this reason within the last hour are left out this time.
-      const { data: failed } = await admin.from('role_launches').select('executor_id').eq('funnel_id', role.funnel_id).eq('agent', role.agent)
-        .in('outcome', ['not_started', 'failed']).gte('ended_at', iso(now - 3600e3))
-      const skip = new Set<string>([...(waiting._skip ?? []), ...(failed ?? []).map((f: Row) => f.executor_id)].filter(Boolean))
+      // Only the executors that didn't start this very start are left out (its tries carry them): it goes
+      // to the next one at once, and the next start tries them in their order again. (Those that failed
+      // within the last hour were left out of every start for that hour: a role every 3 h whose Grok Bot
+      // missed one went to Claude for the messages after it too.)
+      const skip = new Set<string>((waiting.skip_executors ?? []).filter(Boolean))
       // The role's computer (none chosen: the first one set up) takes its starts; another one only with
       // a spare allowed (computer_fallback), while that one is off. Without it the start waits for it.
       const all = keys.data ?? []
@@ -315,6 +317,9 @@ export async function claimLaunch(admin: any, user: string, keyId: string, compu
   return !!data?.length
 }
 
+// A start's next try leaves out the executors that didn't start it: the one that just failed and those before it.
+const skipAfter = (l: Row) => [...new Set([...(l.skip_executors ?? []), l.executor_id].filter(Boolean))]
+
 // The app the script started has finished: a start the agent never began failed (the next executor gets
 // the role); one it began ends when the agent says so (or goes silent).
 export async function launchDone(admin: any, user: string, id: string, ok: boolean, note: string | null, said: string | null = null) {
@@ -324,7 +329,8 @@ export async function launchDone(admin: any, user: string, id: string, ok: boole
   if (!l || l.ended_at) return
   if (!l.started_at) {
     await admin.from('role_launches').update({ ended_at: new Date().toISOString(), outcome: ok ? 'not_started' : 'failed', note: (note ?? '').slice(0, 300) || null }).eq('id', id)
-    await admin.from('role_launches').insert({ funnel_id: l.funnel_id, agent: l.agent, user_id: user, reason: l.reason, due_at: new Date().toISOString() })
+    await admin.from('role_launches').insert({ funnel_id: l.funnel_id, agent: l.agent, user_id: user, reason: l.reason, due_at: new Date().toISOString(),
+      chat_url: l.chat_url ?? null, chat_computer: l.chat_computer ?? null, skip_executors: skipAfter(l) })
   } else if (note) {
     await admin.from('role_launches').update({ note: note.slice(0, 300) }).eq('id', id)
   }
