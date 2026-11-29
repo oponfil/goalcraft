@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-11-29.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-11-29.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -773,7 +773,7 @@ def claude_token():
 
 def report_limit(key, show=False):
     """Read how much of the Claude plan's limit is used and send it to Goalcraft, with what every local
-    session cost since the reading before."""
+    session cost since the reading before and since the limit's week began."""
     token = claude_token()
     if not token:
         if claude_sign_in():
@@ -795,13 +795,25 @@ def report_limit(key, show=False):
         log('limit: no weekly limit in the answer')
         return False
     now = time.time()
-    before = limit_state().get('at')
+    state = limit_state()
+    before = state.get('at')
     cost = round(local_claude_cost(before, now), 4) if before else None
+    # What every session here cost since this week of the limit began (a week before it resets): Goalcraft
+    # adds up every computer's and divides the used percent by it. Read from the session files once a week
+    # (or when the script starts in the middle of one), then each reading's cost since the one before added.
+    resets, window = when(week.get('resets_at') or ''), None
+    if resets:
+        if state.get('claude_window') and abs(state['claude_window'] - resets) < 3600 and cost is not None:
+            window = state.get('claude_window_cost', 0.0) + cost
+        else:
+            window = local_claude_cost(resets - 7 * 86400, now)
     row = {'app': 'claude', 'at': iso(now), 'week_percent': week['utilization'], 'week_resets_at': week.get('resets_at'),
-           'session_percent': session.get('utilization'), 'session_resets_at': session.get('resets_at'), 'cost_usd': cost}
+           'session_percent': session.get('utilization'), 'session_resets_at': session.get('resets_at'), 'cost_usd': cost,
+           **({'window_cost_usd': round(window, 4)} if window is not None else {})}
     if show:
         print(f'Claude: week {week["utilization"]}% (resets {week.get("resets_at")}), 5 hours {session.get("utilization")}%'
-              + (f', local sessions since the last reading ≈${cost:.2f}' if cost is not None else ''))
+              + (f', local sessions since the last reading ≈${cost:.2f}' if cost is not None else '')
+              + (f', since the week began ≈${window:.2f}' if window is not None else ''))
     body = json.dumps({'limits': [row]}).encode()
     req = urllib.request.Request(ENDPOINT, data=body, method='POST', headers={
         'Authorization': f'Bearer {key}', **OURS, 'Content-Type': 'application/json'})
@@ -811,7 +823,7 @@ def report_limit(key, show=False):
     except Exception as e:
         log(f'limit: could not send: {e}')
         return False
-    save_limit_state(at=now)
+    save_limit_state(at=now, **({'claude_window': resets, 'claude_window_cost': window} if window is not None else {}))
     return True
 
 

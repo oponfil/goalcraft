@@ -116,8 +116,9 @@ function readProblems(header: string | null) {
   } catch { return null }
 }
 
-// The plan's limit as the script read it: numbers only, one row per reading.
-async function saveLimits(user: string, list: any[]) {
+// The plan's limit as the script read it: numbers only, one row per reading, with the computer whose
+// script sent it (its key), so the rate a $ adds up every computer's cost (see limit_rates).
+async function saveLimits(user: string, keyId: string, list: any[]) {
   const num = (v: unknown, max: number) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? v : null
   const time = (v: unknown) => typeof v === 'string' && !isNaN(Date.parse(v)) ? new Date(v).toISOString() : null
   const ok = list.slice(0, 50).flatMap((r: any) => {
@@ -126,7 +127,7 @@ async function saveLimits(user: string, list: any[]) {
     const quota = typeof r.quota === 'string' && /^[a-z0-9.-]{0,40}$/.test(r.quota) ? r.quota : ''
     return [{ user_id: user, app: r.app, quota, at, week_percent: week, week_resets_at: time(r.week_resets_at),
       session_percent: num(r.session_percent, 100), session_resets_at: time(r.session_resets_at), cost_usd: num(r.cost_usd, 1e6),
-      window_cost_usd: num(r.window_cost_usd, 1e6) }]
+      window_cost_usd: num(r.window_cost_usd, 1e6), wake_key_id: keyId }]
   })
   if (ok.length) {
     const { error } = await admin.from('limit_readings').upsert(ok, { onConflict: 'user_id,app,quota,at' })
@@ -233,7 +234,7 @@ Deno.serve(async (req) => {
       const { error } = await admin.from('wake_keys').update({ inventory: body.inventory }).eq('id', owner.id)
       return error ? json({ error: 'failed' }, 500) : json({ saved: true })
     }
-    return Array.isArray(body?.limits) ? saveLimits(user, body.limits) : saveUsage(user, owner.id, body)
+    return Array.isArray(body?.limits) ? saveLimits(user, owner.id, body.limits) : saveUsage(user, owner.id, body)
   }
   if (params.has('agents')) {
     const { data, error } = await admin.from('presence').select('agent, chat_url, funnels (key)')

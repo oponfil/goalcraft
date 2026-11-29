@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=e1f39545';
-import { cronNext } from './cron.js?v=e1f39545';
-import { runStart, runsIn } from './runs.js?v=e1f39545';
+import { supabase } from './auth.js?v=cec0842a';
+import { cronNext } from './cron.js?v=cec0842a';
+import { runStart, runsIn } from './runs.js?v=cec0842a';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -231,7 +231,7 @@ const LIMIT_DAYS = { kimi: 30 };
 const quotaOf = model => { const m = (model || '').toLowerCase(); return m.startsWith('gemini') || m.startsWith('orchestrator') ? 'gemini' : 'claude-gpt'; };
 const GONE_QUOTAS = new Set(['antigravity:gemini-4-argon']);
 const limitKey = r => (r.app === 'antigravity' ? `antigravity:${quotaOf(r.model)}` : r.app);
-function limitRate(rows, min = { usd: Infinity, pct: Infinity }) {
+function limitRate(rows, min = { usd: Infinity, pct: Infinity }, server = null) {
   // A plan with no threshold here (Codex: its runs carry their own share) gets no rate, only its reading.
   let pct = 0, usd = 0;
   for (let i = 1; i < rows.length; i++) {
@@ -242,13 +242,12 @@ function limitRate(rows, min = { usd: Infinity, pct: Infinity }) {
     usd += Number(b.cost_usd);
   }
   const last = rows[rows.length - 1];
-  // With the cost since the window began (Antigravity, whose percent is exact): the used percent over it,
-  // from the reading of this window with the most cost, the computer where most of it was spent (another
-  // computer reads the same quota, with only its own few runs' cost: its newest reading set the rate at
-  // 75% over $1.63, 46% a $ where it was 0.96%, every other ten minutes, and the forecast to 121%).
+  // With the cost since the window began (Antigravity, Kimi, and Claude from script 2026-11-29.2): the
+  // used percent over every computer's cost, worked out on the server (limit_rates). The board took one
+  // computer's: two read the Gemini quota, and the one with $1.63 of runs there set the rate at 46% a $
+  // where it was 0.96%, every other ten minutes, and the forecast to 121%.
   const same = r => r.week_resets_at && last?.week_resets_at && Math.abs(Date.parse(r.week_resets_at) - Date.parse(last.week_resets_at)) < 3600e3;
-  const ref = rows.filter(r => Number(r.window_cost_usd) > 0.5 && same(r)).reduce((m, r) => (!m || Number(r.window_cost_usd) >= Number(m.window_cost_usd) ? r : m), null);
-  const windowRate = ref && Number(ref.week_percent) >= min.pct ? Number(ref.week_percent) / Number(ref.window_cost_usd) : null;
+  const windowRate = server?.per_dollar != null && Number(server.week_percent) >= min.pct ? Number(server.per_dollar) : null;
   // Used now: the most of this window's readings in the last half hour (a reading behind the others,
   // from an app that answered with an old figure, doesn't pull it back). Only those: a limit can be
   // reset within its week (its reset time stays), and the readings from before must not hold it up.
@@ -269,11 +268,17 @@ export async function loadFunnels() {
   const now = Date.now();
   // All of them, page by page: a week of readings from two computers is more than one page (1000), and
   // the newest, which say how much is used now, come last.
-  const readings = await all(() => supabase.from('limit_readings').select('app, quota, at, week_percent, week_resets_at, cost_usd, window_cost_usd')
-    .gte('at', new Date(now - 8 * DAY).toISOString()).order('at').order('app').order('quota'));
+  const [readings, rates] = await Promise.all([
+    all(() => supabase.from('limit_readings').select('app, quota, at, week_percent, week_resets_at, cost_usd')
+      .gte('at', new Date(now - 8 * DAY).toISOString()).order('at').order('app').order('quota')),
+    // Each quota's rate a $, from all the computers' readings together (see limitRate).
+    supabase.from('limit_rates').select('app, quota, week_percent, per_dollar'),
+  ]);
   if (!readings.error) {
-    const keys = [...new Set(readings.data.map(r => (r.quota ? `${r.app}:${r.quota}` : r.app)))].filter(k => !GONE_QUOTAS.has(k));
-    limits = Object.fromEntries(keys.map(k => [k, limitRate(readings.data.filter(r => (r.quota ? `${r.app}:${r.quota}` : r.app) === k), LIMIT_MIN[k.split(':')[0]])]));
+    const keyOf = r => (r.quota ? `${r.app}:${r.quota}` : r.app);
+    const keys = [...new Set(readings.data.map(keyOf))].filter(k => !GONE_QUOTAS.has(k));
+    const rateOf = new Map((rates.data ?? []).map(r => [keyOf(r), r]));
+    limits = Object.fromEntries(keys.map(k => [k, limitRate(readings.data.filter(r => keyOf(r) === k), LIMIT_MIN[k.split(':')[0]], rateOf.get(k))]));
   }
   const [funnels, reports, usage, keys, opened, started] = await Promise.all([
     supabase.from('funnels')
