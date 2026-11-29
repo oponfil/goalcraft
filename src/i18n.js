@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=f4628da0';
-import vi from './lang/vi.js?v=f4628da0';
-import ja from './lang/ja.js?v=f4628da0';
-import pt from './lang/pt.js?v=f4628da0';
-import tr from './lang/tr.js?v=f4628da0';
-import ko from './lang/ko.js?v=f4628da0';
+import es from './lang/es.js?v=88af0f4c';
+import vi from './lang/vi.js?v=88af0f4c';
+import ja from './lang/ja.js?v=88af0f4c';
+import pt from './lang/pt.js?v=88af0f4c';
+import tr from './lang/tr.js?v=88af0f4c';
+import ko from './lang/ko.js?v=88af0f4c';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -390,8 +390,10 @@ const STRINGS = {
   'spend.planBy.runs': L('Runs', 'Запуски'),
   'spend.planBy.usd': L('$', '$'),
   'spend.planBy.pct': L('Of the quotas', 'Квот всего'),
-  'spend.planRuns': L((sched, other, until) => `On the schedule: ${sched}\nOff the schedule (messages, answers): ${other}, at last week's pace${until ? `\nCounted until the reset of ${until}` : ''}`,
-    (sched, other, until) => `По расписанию: ${sched}\nВне расписания (сообщения, ответы): ${other}, в темпе прошлой недели${until ? `\nСчитаются до сброса ${until}` : ''}`),
+  'spend.planSched': L((sched, manual) => `On the schedule: ${sched}${manual ? `\nRun now: ${manual}, at last week's pace` : ''}\nAnswers to messages are part of the runs: in their $ and share of the quotas`,
+    (sched, manual) => `По расписанию: ${sched}${manual ? `\n«Запустить сейчас»: ${manual}, в темпе прошлой недели` : ''}\nОтветы на сообщения входят в прогоны: в их $ и долю квот`),
+  'spend.planOther': L("No schedule: its starts on messages and answers at last week's pace", 'Без расписания: запуски на сообщения и ответы в темпе прошлой недели'),
+  'spend.planUntil': L(until => `Counted until the reset of ${until}`, until => `Считаются до сброса ${until}`),
   'spend.lost': L((runs, usd) => `Until the resets ≈ ${runs} won't start (≈ ${usd}): every quota of their roles at its limit`, (runs, usd) => `До сбросов не состоится ≈ ${runs} (≈ ${usd}): у их ролей все квоты на пороге`),
   'spend.fcOk': L(p => `By the reset ≈ ${p}: enough`, p => `К сбросу ≈ ${p}: хватает`),
   'spend.fcTight': L(p => `By the reset ≈ ${p}: tight, may run short`, p => `К сбросу ≈ ${p}: впритык, может не хватить`),

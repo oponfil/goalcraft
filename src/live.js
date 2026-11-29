@@ -1,6 +1,6 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=f4628da0';
-import { cronNext } from './cron.js?v=f4628da0';
+import { supabase } from './auth.js?v=88af0f4c';
+import { cronNext } from './cron.js?v=88af0f4c';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -140,7 +140,7 @@ function agentOf(f, p, now, usage = []) {
         provider: p.provider,
         // Its token use over the last week (the plans' limits are weekly), as the person's wake script read it from the agent's own
         // session files (null: not known, e.g. a web chat).
-        usage: dayUsage(mine),
+        usage: dayUsage(mine, weekStarts.get(`${f.id}|${p.agent}`), (f.role_launch ?? []).some(r => r.agent === p.agent && r.schedule && r.schedule_on)),
         // The computer its chat is on, { name, os } (null: not known), so another computer's board
         // doesn't offer to open it.
         computer: (() => {
@@ -176,12 +176,17 @@ function kinds(rows) {
 }
 
 // The last week's runs of one agent added up: tokens, cost at API prices (when every run has one) and
-// the plan's limit as its app last logged it (Codex).
-function dayUsage(rows) {
+// the plan's limit as its app last logged it (Codex). Its runs as its card lists them, where Goalcraft
+// starts it: on a schedule, its starts on it and its Run nows (the answers to messages in between are
+// part of them, in their cost); without one, every start. Else every record the wake script sent (an
+// answer in a run's conversation is a record of its own: a run's cost was its records', $1.43 for the
+// job search's supervisor, whose runs cost $6-30 each).
+function dayUsage(rows, starts, scheduled) {
   if (!rows.length) return null;
+  const runs = (scheduled && starts?.runs) || starts?.all;
   return {
-    runs: rows.length,
-    priced: rows.filter(r => r.cost_usd != null).length,  // the runs the cost is of (for its average)
+    runs: runs || rows.length,
+    priced: runs || rows.filter(r => r.cost_usd != null).length,  // the runs the cost is of (for its average)
     ...kinds(rows),
     // What the runs with a known price cost; a run whose model has no price doesn't hide the rest.
     cost: rows.some(r => r.cost_usd != null) ? rows.reduce((n, r) => n + Number(r.cost_usd ?? 0), 0) : null,
@@ -196,6 +201,9 @@ function dayUsage(rows) {
 let limits = {};
 // A role's starts not over yet, by "funnel id|agent" (see loadFunnels).
 let openStarts = new Map();
+// A role's starts over the last week, by "funnel id|agent": all of them, and its runs (on the schedule or
+// Run now), so its card's cost a run is a run's with its answers (see dayUsage).
+let weekStarts = new Map();
 // The services Goalcraft supports (Kimi no longer): the spending card shows only theirs.
 const SUPPORTED = new Set(['claude', 'codex', 'antigravity', 'grok']);
 // Claude gives whole percents: wait until enough has been spent for the rate to mean something;
@@ -252,7 +260,7 @@ export async function loadFunnels() {
     const keys = [...new Set(readings.data.map(r => (r.quota ? `${r.app}:${r.quota}` : r.app)))].filter(k => !GONE_QUOTAS.has(k));
     limits = Object.fromEntries(keys.map(k => [k, limitRate(readings.data.filter(r => (r.quota ? `${r.app}:${r.quota}` : r.app) === k), LIMIT_MIN[k.split(':')[0]])]));
   }
-  const [funnels, reports, usage, keys, opened] = await Promise.all([
+  const [funnels, reports, usage, keys, opened, started] = await Promise.all([
     supabase.from('funnels')
       .select(`id, title, position, theme, source_url, guide_url, result, goal_total, goal_due, results, result_titles, output_flow_per_day,
         stages (key, position, label, count, active, fill_percent, flow_per_day),
@@ -276,9 +284,20 @@ export async function loadFunnels() {
     supabase.from('wake_keys').select('id, computer, os, inventory, last_used_at, created_at, stopped_at').order('created_at'),
     // The starts not over yet: waiting their turn, or taken by a computer.
     supabase.from('role_launches').select('funnel_id, agent, reason, claimed_at, started_at, computer').is('ended_at', null),
+    // The week's starts (see weekStarts).
+    all(() => supabase.from('role_launches').select('funnel_id, agent, reason').not('started_at', 'is', null)
+      .gte('started_at', new Date(now - 7 * DAY).toISOString()).order('started_at')),
   ]);
   if (funnels.error) throw funnels.error;
   openStarts = new Map();
+  if (!started.error) {
+    weekStarts = new Map();
+    for (const l of started.data) {
+      const k = `${l.funnel_id}|${l.agent}`, x = weekStarts.get(k) ?? { all: 0, runs: 0 };
+      x.all++; if (['schedule', 'manual'].includes(l.reason)) x.runs++;
+      weekStarts.set(k, x);
+    }
+  }
   for (const l of opened.data ?? []) openStarts.set(`${l.funnel_id}|${l.agent}`, [...(openStarts.get(`${l.funnel_id}|${l.agent}`) ?? []), l]);
   computers = new Map((keys.data ?? []).map(k => [k.id, { name: k.computer, os: k.os }]));
   // The run each open chat (an agent's, a question's) was worked in: its app, model, effort and computer,
@@ -377,10 +396,14 @@ export async function launchCounts() {
   if (error) throw error;
   const out = new Map();
   for (const l of data) {
-    const k = `${l.funnel_id}|${l.agent}`, x = out.get(k) ?? { all: 0, other: 0, apps: {} };
+    // all: every start; other: those not on the schedule; runs: the runs as the card counts them (a start
+    // on the schedule or Run now; the answers to messages in between are part of one), each by app.
+    const k = `${l.funnel_id}|${l.agent}`, x = out.get(k) ?? { all: 0, other: 0, runs: 0, manual: 0, apps: {}, runApps: {} };
     x.all++;
     if (l.reason !== 'schedule') x.other++;
+    if (l.reason === 'manual') x.manual++;
     if (l.app) x.apps[l.app] = (x.apps[l.app] ?? 0) + 1;
+    if (['schedule', 'manual'].includes(l.reason)) { x.runs++; if (l.app) x.runApps[l.app] = (x.runApps[l.app] ?? 0) + 1; }
     out.set(k, x);
   }
   return out;

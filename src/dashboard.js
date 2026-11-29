@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=f4628da0';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=f4628da0';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=f4628da0';
-import { cronCount, cronTimes } from './cron.js?v=f4628da0';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=88af0f4c';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=88af0f4c';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=88af0f4c';
+import { cronCount, cronTimes } from './cron.js?v=88af0f4c';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -544,12 +544,19 @@ export function mountDashboard(funnels, opts = {}) {
       if (r.limit != null) { const y = x.q.get(r.quota) ?? { pct: 0, n: 0 }; y.pct += r.limit; y.n++; x.q.set(r.quota, y); }
       roles.set(k, x);
     }
-    // A run is a start Goalcraft made, where the role has them (an app may log several records a run, as
-    // Grok Bot does by the hour): a run's share of a quota is the role's week on it over its starts on that
-    // app. A role that hasn't run on that app takes an average run there, of all the roles that have: not its
-    // own run in $ at that quota's % per $ (a Claude Opus run's $5 came to 10% of Codex's week a run, where
-    // its runs took 0.2% of Claude's, and the forecast of every quota it might go to soared).
-    const runsOn = (k, quota, y) => launchCounts?.get(k)?.apps[quota.split(':')[0]] || y.n;
+    // A run is counted as the agent's card counts it. A role on a schedule: a start on the schedule or Run
+    // now, the answers to messages until the next one part of it (they go on in its conversation), so a
+    // run's $ and share of a quota hold its answers'. A role without one: every start Goalcraft made. A run's
+    // share of a quota is the role's week on it over its runs on that app; with no starts of Goalcraft's,
+    // over its records there (an app may log several a run, as Grok Bot does by the hour). A role that hasn't
+    // run on that app takes an average run there, of all the roles that have: not its own run in $ at that
+    // quota's % per $ (a Claude Opus run's $5 came to 10% of Codex's week a run, where its runs took 0.2% of
+    // Claude's, and the forecast of every quota it might go to soared).
+    const onSchedule = new Map();
+    for (const f of scene.funnels) for (const a of [...(f.workers ?? []), f.supervisor].filter(Boolean)) onSchedule.set(`${f.id ?? f.title}|${a.agent}`, !!(a.launch?.schedule && a.launch.schedule_on));
+    const runCount = k => { const c = launchCounts?.get(k); return c && (onSchedule.get(k) ? c.runs : c.all); };
+    const runsOn = (k, quota, y) => { const c = launchCounts?.get(k), app = quota.split(':')[0]; return (c && (onSchedule.get(k) ? c.runApps?.[app] : c.apps[app])) || y.n; };
+    const runUsd = k => { const x = roles.get(k); return x ? x.usd / (runCount(k) || x.runs) : 0; };
     const typical = new Map();
     for (const [k, x] of roles) for (const [quota, y] of x.q) {
       const z = typical.get(quota) ?? { pct: 0, runs: 0 };
@@ -572,10 +579,11 @@ export function mountDashboard(funnels, opts = {}) {
       const scheduled = !!(l?.schedule && l.schedule_on), tz = l?.time_zone ?? 'Asia/Ho_Chi_Minh';
       if (!scheduled && a.state === 'pause') continue;
       const times = scheduled ? cronTimes(l.schedule, tz, now, until) : [];
-      // The rest at last week's pace: its starts then that weren't on a schedule (the schedule may have
-      // changed since: its old runs aren't counted again); a role Goalcraft didn't start, all its runs.
+      // The rest at last week's pace: on a schedule, its Run nows (its answers are in its runs); without
+      // one, its starts then that weren't on a schedule (one it had then isn't counted again); a role
+      // Goalcraft didn't start, all its runs.
       const c = launchCounts?.get(k);
-      const extra = (c ? c.other : scheduled ? Math.max(0, (x?.runs ?? 0) - cronCount(l.schedule, tz, now - WEEK, now)) : x?.runs ?? 0) / WEEK;
+      const extra = (c ? (scheduled ? c.manual ?? 0 : c.other) : scheduled ? Math.max(0, (x?.runs ?? 0) - cronCount(l.schedule, tz, now - WEEK, now)) : x?.runs ?? 0) / WEEK;
       const name = `${f.title} · ${a.agent}`;
       for (const t of times) runs.push({ t, k, l, exs, name, sched: true });
       if (extra > 0) for (let t = now + 0.5 / extra; t <= until; t += 1 / extra) runs.push({ t, k, l, exs, name, sched: false });
@@ -588,7 +596,7 @@ export function mountDashboard(funnels, opts = {}) {
     // What each role will take of each quota until that quota's next reset, and its runs and $ meanwhile:
     // the plan by role (who to slow down).
     const plan = new Map();
-    const entry = (k, name) => { if (!plan.has(k)) plan.set(k, { name, runs: 0, sched: 0, usd: 0, q: new Map(), until: 0, last: null }); return plan.get(k); };
+    const entry = (k, name) => { if (!plan.has(k)) plan.set(k, { name, scheduled: onSchedule.get(k), runs: 0, sched: 0, usd: 0, q: new Map(), until: 0, last: null }); return plan.get(k); };
     const add = (quota, pct, t, k, name) => {
       const q = sim.get(quota);
       if (!q || !pct) return;
@@ -601,9 +609,9 @@ export function mountDashboard(funnels, opts = {}) {
     // A run counted in the plan (before the first reset of the quota it went to), with its $: on the
     // schedule or not, and the latest reset its counted runs went up to.
     const planRun = (k, name, sched, quotas) => {
-      const p = entry(k, name), x = roles.get(k);
+      const p = entry(k, name);
       p.runs++; if (sched) p.sched++;
-      p.usd += x ? x.usd / (launchCounts?.get(k)?.all || x.runs) : 0;
+      p.usd += runUsd(k);
       for (const quota of quotas) { const s = sim.get(quota); if (s && s.at == null && s.first > p.until) { p.until = s.first; p.last = quota; } }
     };
     for (let i = 0; i < runs.length; i++) {
@@ -622,8 +630,8 @@ export function mountDashboard(funnels, opts = {}) {
       // theirs), with what it would cost: the role's run in $ last week.
       if (!ok.length) {
         if (t >= Math.min(...exs.map(ex => q(ex)?.first ?? Infinity))) continue;
-        const m = missed.get(k) ?? { name: runs[i].name, n: 0, usd: 0 }, x = roles.get(k);
-        m.n++; m.usd += x ? x.usd / (launchCounts?.get(k)?.all || x.runs) : 0;
+        const m = missed.get(k) ?? { name: runs[i].name, n: 0, usd: 0 };
+        m.n++; m.usd += runUsd(k);
         missed.set(k, m);
         continue;
       }
@@ -686,7 +694,10 @@ export function mountDashboard(funnels, opts = {}) {
       .sort((a, b) => SORTS[sortBy](a, b) || b.usd - a.usd);
     const head = ['name', 'runs', 'usd', 'pct'].map(k => `<button type="button" data-sort="${k}" class="${k === sortBy ? 'on' : ''}">${esc(t('spend.planBy.' + k))}</button>`).join('');
     const quotaName = q => LIMIT_NAMES[q] ?? q;
-    const runsTip = p => t('spend.planRuns', Math.round(p.sched), Math.round(p.runs - p.sched), p.last ? `${quotaName(p.last)} ${resetFmt.format(new Date(p.until))}` : '');
+    const runsTip = p => {
+      const until = p.last ? t('spend.planUntil', `${quotaName(p.last)} ${resetFmt.format(new Date(p.until))}`) : '';
+      return [p.scheduled ? t('spend.planSched', Math.round(p.sched), Math.round(p.runs - p.sched)) : t('spend.planOther'), until].filter(Boolean).join('\n');
+    };
     const planBlock = byRole.length ? `<details class="limits-plan"${spendState.planOpen ? ' open' : ''}><summary>${esc(t('spend.plan'))}</summary><ul><li class="head">${head}<span></span></li>${byRole.map(p => `<li><span class="who" title="${esc(p.name)}">${esc(p.name)}</span><span class="n" data-tip="${esc(runsTip(p))}">${esc(t('spend.runs', Math.round(p.runs)))}</span><b>${esc(fmtCost(p.usd))}</b><span class="pct">+${esc(fmtPercent(p.pct))}</span><span class="shares">${[...p.q].sort((a, b) => b[1] - a[1]).filter(([, v]) => v >= 0.05).map(([q, v]) => `${esc(quotaName(q))} +${esc(fmtPercent(v))}`).join(', ')}</span></li>`).join('')}</ul></details>` : '';
     return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary><ul>${rows}</ul>${lostLine}${planBlock}</details>`;
   }
