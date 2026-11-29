@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=048cc8c7';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=048cc8c7';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=048cc8c7';
-import { cronCount } from './cron.js?v=048cc8c7';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=93d9eba0';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=93d9eba0';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=93d9eba0';
+import { cronCount, cronTimes } from './cron.js?v=93d9eba0';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -518,37 +518,83 @@ export function mountDashboard(funnels, opts = {}) {
       const from = since(l), mine = spent.filter(r => r.quota === l.key && r.at >= from.getTime() && r.cost != null);
       return mine.length ? t('spend.limitCost', fmtCost(mine.reduce((n, r) => n + r.cost, 0)), resetFmt.format(from)) : '';
     };
-    // Where each limit will be at its next reset if the agents go on as they do: what each role spent of
-    // it per run over the last week, times the role's runs until that reset (by its schedule; at its last
-    // week's pace when it has none; none while it is paused). 75-95% is about right; over 95% it runs
-    // short (it runs out about when the line reaches 100%); under 75% some is left unused, so the agents
-    // could run more often.
-    const now = Date.now(), WEEK = 7 * 864e5, roles = new Map();
+    // Where each limit will be at its next reset if the agents go on as they do, played forward run by run
+    // as the orchestrator gives them out. A role's runs until then: on its schedule, and the others it had
+    // (answers to messages) at last week's pace; none while it is paused. Each goes to an executor by the
+    // role's mode: in order the first whose quota is under the role's limit (95%), evenly the one whose
+    // quota would go unused soonest; and adds what a run of this role took of that quota (its average over
+    // the last week there; on an app it hasn't run on yet, its average run in $ at that quota's % per $).
+    // 75-95% at the reset is about right; over 95% it runs short (when it runs out, on hover); under 75%
+    // some is left unused, so the agents could run more often.
+    const now = Date.now(), WEEK = 7 * 864e5, HOUR = 3600e3, roles = new Map(), perUsd = new Map();
     for (const r of spent) {
       if (r.at < now - WEEK) continue;
-      const k = `${r.funnel}|${r.agent}`, x = roles.get(k) ?? { runs: 0, q: new Map() };
+      const k = `${r.funnel}|${r.agent}`, x = roles.get(k) ?? { runs: 0, usd: 0, priced: 0, q: new Map() };
       x.runs++;
-      if (r.limit != null) x.q.set(r.quota, (x.q.get(r.quota) ?? 0) + r.limit);
+      if (r.cost != null) { x.usd += r.cost; x.priced++; }
+      if (r.limit != null) { const y = x.q.get(r.quota) ?? { pct: 0, n: 0 }; y.pct += r.limit; y.n++; x.q.set(r.quota, y); }
       roles.set(k, x);
+      if (r.limit != null && r.cost) { const z = perUsd.get(r.quota) ?? { pct: 0, usd: 0 }; z.pct += r.limit; z.usd += r.cost; perUsd.set(r.quota, z); }
     }
-    const agents = new Map(scene.funnels.flatMap(f => [...(f.workers ?? []), f.supervisor].filter(Boolean).map(a => [`${f.id ?? f.title}|${a.agent}`, a])));
-    const counts = new Map();
-    const runsUntil = (k, to) => {
-      const a = agents.get(k), l = a?.launch;
-      if (l?.schedule && l.schedule_on) {
-        const key = `${l.schedule}|${l.time_zone}|${to}`;
-        if (!counts.has(key)) counts.set(key, cronCount(l.schedule, l.time_zone ?? 'Asia/Ho_Chi_Minh', now, to));
-        return counts.get(key);
-      }
-      return !a || a.state === 'pause' ? 0 : roles.get(k).runs * (to - now) / WEEK;
+    const perRun = (k, quota) => {
+      const x = roles.get(k), y = x?.q.get(quota), z = perUsd.get(quota);
+      return y?.n ? y.pct / y.n : x?.priced && z?.usd ? (x.usd / x.priced) * z.pct / z.usd : 0;
     };
+    const quotaKey = ex => (ex.app === 'antigravity' ? `antigravity:${/^(gemini|orchestrator)/i.test(ex.model || '') ? 'gemini' : 'claude-gpt'}` : ex.app);
+    // Each limit as it goes: used now, its next reset; at it, where it got to and when it passed 100%.
+    const sim = new Map(list.filter(l => l.resets).map(l => [l.key, { used: used(l), reset: nextReset(l).getTime(), days: l.days, at: null, out: null }]));
+    const until = Math.min(now + 35 * 864e5, Math.max(now, ...[...sim.values()].map(q => q.reset)));
+    const runs = [], done = new Set();
+    for (const f of scene.funnels) for (const a of [...(f.workers ?? []), f.supervisor].filter(Boolean)) {
+      const k = `${f.id ?? f.title}|${a.agent}`, l = a.launch, x = roles.get(k);
+      if (done.has(k)) continue;  // one agent in two places on the board is one role
+      done.add(k);
+      const exs = (l?.executors ?? []).filter(e => e.enabled !== false && e.app);
+      const scheduled = !!(l?.schedule && l.schedule_on), tz = l?.time_zone ?? 'Asia/Ho_Chi_Minh';
+      if (!scheduled && a.state === 'pause') continue;
+      const times = scheduled ? cronTimes(l.schedule, tz, now, until) : [];
+      // The rest at last week's pace: its runs then beyond those its schedule had.
+      const extra = Math.max(0, (x?.runs ?? 0) - (scheduled ? cronCount(l.schedule, tz, now - WEEK, now) : 0)) / WEEK;
+      if (extra > 0) for (let t = now + 0.5 / extra; t <= until; t += 1 / extra) times.push(t);
+      for (const t of times) runs.push({ t, k, l, exs });
+    }
+    runs.sort((a, b) => a.t - b.t);
+    // Each run's role's next one (how far evenly looks ahead).
+    const seen = new Map();
+    for (let i = runs.length - 1; i >= 0; i--) { runs[i].next = seen.get(runs[i].k) ?? null; seen.set(runs[i].k, runs[i].t); }
+    const passReset = t => { for (const q of sim.values()) while (q.reset <= t) { if (q.at == null) q.at = q.used; q.used = 0; q.reset += (q.days ?? 7) * 864e5; } };
+    const add = (quota, pct, t) => {
+      const q = sim.get(quota);
+      if (!q || !pct) return;
+      q.used += pct;
+      if (q.at == null && q.out == null && q.used > 100) q.out = t;
+    };
+    for (let i = 0; i < runs.length; i++) {
+      const { t, k, l, exs } = runs[i];
+      passReset(t);
+      if (!exs.length) {
+        // A role Goalcraft doesn't start goes on as its runs went: each adds its quotas' share of them.
+        const x = roles.get(k);
+        if (x) for (const [quota, y] of x.q) add(quota, y.pct / x.runs, t);
+        continue;
+      }
+      const limit = Number(l.quota_limit ?? 95), q = ex => sim.get(quotaKey(ex));
+      const ok = exs.filter(ex => (q(ex)?.used ?? 0) < limit);
+      if (!ok.length) continue;  // every quota at its limit: the start waits
+      let ex = ok[0];
+      if (l.mode === 'even') {
+        const horizon = (runs[i].next ?? t + 24 * HOUR) - t;
+        const score = e => { const s = q(e), rest = 100 - (s?.used ?? 0); return !s || s.reset - t <= horizon ? rest : rest * horizon / (s.reset - t); };
+        ex = ok.reduce((best, e) => score(e) > score(best) + 1e-9 ? e : best);
+      }
+      add(quotaKey(ex), perRun(k, quotaKey(ex)), t);
+    }
+    passReset(until + 1);
     const forecast = l => {
-      if (!l.resets) return null;
-      const to = nextReset(l).getTime();
-      let add = 0;
-      for (const [k, x] of roles) { const per = x.q.get(l.key); if (per) add += runsUntil(k, to) * per / x.runs; }
-      const at = used(l) + add;
-      return { at, to, level: at > 95 ? 'over' : at < 75 ? 'under' : 'ok', out: at > 100 ? now + (100 - used(l)) / add * (to - now) : null };
+      const q = sim.get(l.key);
+      if (!q) return null;
+      const at = q.at ?? q.used, to = nextReset(l).getTime();
+      return { at, to, level: at > 95 ? 'over' : at < 75 ? 'under' : 'ok', out: q.out };
     };
     const fcTip = f => !f ? '' : f.level === 'over' ? (f.out ? t('spend.fcOver', `${Math.round(f.at)}%`, resetFmt.format(new Date(f.out))) : t('spend.fcTight', `${Math.round(f.at)}%`))
       : t(f.level === 'ok' ? 'spend.fcOk' : 'spend.fcUnder', `${Math.round(f.at)}%`);

@@ -57,3 +57,6 @@ export const cronNext = (cron, tz, from = Date.now()) => times(cron, tz, from, f
 
 // How many times it fires after `from` up to `to`.
 export const cronCount = (cron, tz, from, to) => times(cron, tz, from, to, 100000).length;
+
+// Its times after `from` up to `to`.
+export const cronTimes = (cron, tz, from, to) => times(cron, tz, from, to, 100000);
