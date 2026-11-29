@@ -53,11 +53,18 @@ export async function beginLaunch(admin: Db, funnelId: string, agent: string, ru
 export const LAUNCH_PROVIDER: Record<string, string> = { claude: 'claude', codex: 'chatgpt', antigravity: 'gemini', grok: 'grok' }
 // A start the script took and its agent has not begun yet counts too (fresh): its first call begins it,
 // a run of its own, even if the last run's agent never said it was done.
-export async function launchedApp(admin: Db, funnelId: string, agent: string): Promise<{ app: string, fresh: boolean } | null> {
-  const { data } = await admin.from('role_launches').select('app, started_at').eq('funnel_id', funnelId).eq('agent', agent)
+// With Grok Bot, the bot it was given to (bot): its one conversation is the run's chat.
+export async function launchedApp(admin: Db, funnelId: string, agent: string): Promise<{ app: string, fresh: boolean, bot: string | null } | null> {
+  const { data } = await admin.from('role_launches').select('app, started_at, executor_id').eq('funnel_id', funnelId).eq('agent', agent)
     .not('claimed_at', 'is', null).is('ended_at', null).order('claimed_at', { ascending: false }).limit(1)
   const l = data?.[0]
-  return l?.app ? { app: l.app, fresh: !l.started_at } : null
+  if (!l?.app) return null
+  let bot: string | null = null
+  if (l.app === 'grok' && l.executor_id) {
+    const { data: ex } = await admin.from('role_executors').select('bot_id').eq('id', l.executor_id).maybeSingle()
+    bot = ex?.bot_id ?? null
+  }
+  return { app: l.app, fresh: !l.started_at, bot }
 }
 
 // A Claude run Goalcraft started from the command line is not in the Claude app until its resume link

@@ -389,6 +389,9 @@ function server(db: Db, caller: Caller) {
     const launched = launch?.app ?? null
     let chat_url = a.chat_url ?? caller.chat
     if (launched === 'claude') chat_url = await claudeRunChat(db, f.id, a.agent, chat_url)
+    // A run Goalcraft gave a Grok Bot bot: its chat is that bot's one conversation, whether or not the
+    // agent sends it (it often leaves chat_url out).
+    if (!chat_url && launched === 'grok' && launch?.bot) chat_url = `grokbot://app/v1/agent?id=${launch.bot}`
     let question_id: string | null = null
     const asked = a.state === 'ask' ? a.question! : null
     if (asked) {
