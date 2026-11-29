@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=cdd6c656';
-import vi from './lang/vi.js?v=cdd6c656';
-import ja from './lang/ja.js?v=cdd6c656';
-import pt from './lang/pt.js?v=cdd6c656';
-import tr from './lang/tr.js?v=cdd6c656';
-import ko from './lang/ko.js?v=cdd6c656';
+import es from './lang/es.js?v=bbbcb7e7';
+import vi from './lang/vi.js?v=bbbcb7e7';
+import ja from './lang/ja.js?v=bbbcb7e7';
+import pt from './lang/pt.js?v=bbbcb7e7';
+import tr from './lang/tr.js?v=bbbcb7e7';
+import ko from './lang/ko.js?v=bbbcb7e7';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -451,6 +451,16 @@ const STRINGS = {
   'launch.title': L('Launch', 'Запуск'),
   'launch.paused': L('Paused', 'Пауза'),
   'launch.hourly': L(mm => `every hour at :${mm}`, mm => `каждый час в :${mm}`),
+  'launch.hourlyFrom': L(at => `every hour from ${at}`, at => `каждый час с ${at}`),
+  'launch.from': L(at => `from ${at}`, at => `с ${at}`),
+  'launch.everyMin': L(n => `every ${n} min`, n => `каждые ${n} мин`),
+  'launch.slower': L('Slower', 'Реже'),
+  'launch.faster': L('Faster', 'Чаще'),
+  'launch.slowest': L('Already once a week: no slower', 'Уже раз в неделю: реже нельзя'),
+  'launch.weekly': L((day, at) => `weekly: ${day}, ${at}`, (day, at) => `раз в неделю: ${day}, ${at}`),
+  'launch.cronTip': L('Show the schedule as a cron (minute, hour, day, month, weekday) or in words. Either can be edited.', 'Показать расписание как cron (минута, час, день, месяц, день недели) или словами. Править можно в любом виде.'),
+  'launch.fastest': L('Already every 15 min: no faster', 'Уже каждые 15 мин: чаще нельзя'),
+  'launch.paceNone': L('Write a time first, e.g. 9:00', 'Сначала задайте время, например 9:00'),
   'launch.everyH': L((n, at) => `every ${n} h from ${at}`, (n, at) => `каждые ${n} ч с ${at}`),
   'launch.guide': L('Instructions', 'Инструкция'),
   'launch.guideTip': L('Open the prompt for the agent: what the role does on every run. Each run starts by reading it.', 'Открыть промпт для агента: что роль делает на каждом запуске. Агент читает его в начале каждого запуска.'),
