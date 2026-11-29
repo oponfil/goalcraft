@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=d0e03b03';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=d0e03b03';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=d0e03b03';
-import { cronCount } from './cron.js?v=d0e03b03';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=048cc8c7';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=048cc8c7';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=048cc8c7';
+import { cronCount } from './cron.js?v=048cc8c7';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -553,8 +553,8 @@ export function mountDashboard(funnels, opts = {}) {
     const fcTip = f => !f ? '' : f.level === 'over' ? (f.out ? t('spend.fcOver', `${Math.round(f.at)}%`, resetFmt.format(new Date(f.out))) : t('spend.fcTight', `${Math.round(f.at)}%`))
       : t(f.level === 'ok' ? 'spend.fcOk' : 'spend.fcUnder', `${Math.round(f.at)}%`);
     const FC_COLOR = { ok: '#9FE870', over: '#FF5A4E', under: '#6FB7FF' };
-    // The forecast on the bar: from what is used to where it will be, lighter, with a tick there.
-    const fcBar = (l, f) => !f ? '' : `<i class="fc" style="left:${used(l)}%;width:${Math.max(0, Math.min(100, f.at) - used(l))}%;background:${FC_COLOR[f.level]}"></i>${f.at <= 100 ? `<i class="fc-at" style="left:${f.at}%"></i>` : ''}`;
+    // The forecast on the bar: from what is used to where it will be, lighter.
+    const fcBar = (l, f) => !f ? '' : `<i class="fc" style="left:${used(l)}%;width:${Math.max(0, Math.min(100, f.at) - used(l))}%;background:${FC_COLOR[f.level]}"></i>`;
     const FC_ICONS = {
       ok: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" d="M3 8.5l3.2 3L13 4.5"/></svg>',
       over: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 1.5l7 13H1z"/><path fill="#1B1714" d="M7.1 6h1.8v4.2H7.1zM7.1 11.3h1.8v1.6H7.1z"/></svg>',
