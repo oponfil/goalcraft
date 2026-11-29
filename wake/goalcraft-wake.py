@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-11-26.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-11-29.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -406,7 +406,20 @@ def antigravity_send(item, cascade, model, server):
     (without one Antigravity only files the message and doesn't run the agent)."""
     import ssl
     who = who_of(item)
-    body = {'cascadeId': cascade, 'items': [{'text': note(item)}],
+    err = antigravity_message(server, cascade, note(item), model)
+    if not err:
+        log(f'woke {who} in Antigravity')
+        problem('wake_failed', agent=item['agent'])
+        return
+    log(f'skip {who}: Antigravity did not take the note: {err}')
+    problem('wake_failed', 'warning', item['agent'], f'Antigravity did not take the note: {err}')
+
+
+def antigravity_message(server, cascade, text, model):
+    """A message into an Antigravity conversation, as the person writing there, through its own server on
+    this computer: None once it took it, else why not. Without a model Antigravity only files it."""
+    import ssl
+    body = {'cascadeId': cascade, 'items': [{'text': text}],
             'cascadeConfig': {'plannerConfig': {'requestedModel': {'model': model}}}}
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # its own certificate, on 127.0.0.1
@@ -417,13 +430,87 @@ def antigravity_send(item, cascade, model, server):
                                          'Content-Type': 'application/json', 'Connect-Protocol-Version': '1', 'X-Codeium-Csrf-Token': server['token']})
         try:
             with urllib.request.urlopen(req, timeout=30, context=ctx):
-                log(f'woke {who} in Antigravity')
-                problem('wake_failed', agent=item['agent'])
-                return
+                return None
         except Exception as e:
             err = e
-    log(f'skip {who}: Antigravity did not take the note: {err}')
-    problem('wake_failed', 'warning', item['agent'], f'Antigravity did not take the note: {err}')
+    return str(err)
+
+
+# Antigravity's Retry, pressed for the person. A model request fails now and then (Gemini answers HTTP 400
+# "Request contains an invalid argument", 500 or 503: about one answer in 140 on 29.11.2026, so a run of
+# a hundred answers often hit one), and the conversation's run stops on "Agent terminated due to error",
+# waiting for someone to press Retry or write. For an agent of Goalcraft's the script writes it to go on,
+# half a minute after the error, at most three times an hour per conversation; not on a used-up quota or
+# a refused access, which a retry doesn't mend.
+AG_RETRY_EVERY = 30
+AG_RETRY_AFTER = 30
+AG_RETRY_WITHIN = 30 * 60  # an error older than this: its run is over, its role's next start goes on
+AG_RETRIES = 3
+AG_NO_RETRY = re.compile(r'\b429\b|RESOURCE_EXHAUSTED|quota|PERMISSION_DENIED|UNAUTHENTICATED|\b40[13]\b', re.I)
+ag_retried = {}  # conversation → when it was told to go on (the last hour)
+
+
+def antigravity_failed(f):
+    """The error an Antigravity conversation's run stopped on, when its model's request failed last (its
+    last two steps: the model's response in error, then the error message); else None."""
+    import sqlite3
+    for mode in ('ro', 'ro&immutable=1'):
+        try:
+            db = sqlite3.connect(f'file:{f}?mode={mode}', uri=True)
+            try:
+                rows = db.execute('select step_type, status, error_details from steps order by idx desc limit 2').fetchall()
+            finally:
+                db.close()
+            break
+        except Exception:
+            rows = None
+    # Step types 15 (the model's response) and 17 (an error message); status 7 is an error.
+    if not rows or len(rows) < 2 or rows[0][0] != 17 or rows[1][0] != 15 or rows[1][1] != 7:
+        return None
+    raw = rows[1][2] or b''
+    text = raw.decode('utf-8', 'replace') if isinstance(raw, bytes) else str(raw)
+    return re.sub(r'[^\x20-\x7e]+', ' ', text).strip()[:300] or 'error'
+
+
+def antigravity_retry():
+    """Tell the conversations of Goalcraft's agents whose run stopped on a model error to go on."""
+    server = None
+    now = time.time()
+    for c in list(ag_retried):
+        ag_retried[c] = [t for t in ag_retried[c] if now - t < 3600]
+        if not ag_retried[c]:
+            del ag_retried[c]
+    for f in glob.glob(str(ANTIGRAVITY / '*.db')):
+        try:
+            changed = max(os.path.getmtime(p) for p in (f, f + '-wal') if os.path.exists(p))
+        except OSError:
+            continue
+        if not AG_RETRY_AFTER <= now - changed <= AG_RETRY_WITHIN:
+            continue
+        err = antigravity_failed(f)
+        if not err:
+            continue
+        cascade = pathlib.Path(f).stem
+        owner = antigravity_owner(f)
+        if not owner:
+            continue  # not one of Goalcraft's agents: the person's own conversation
+        who = f'{owner[0]} in {owner[1]}'
+        tries = ag_retried.get(cascade, [])
+        if AG_NO_RETRY.search(err) or len(tries) >= AG_RETRIES:
+            if not ag_retried.get(cascade + ':left'):
+                ag_retried[cascade + ':left'] = [now]
+                log(f'antigravity: {who} stopped on an error, left as it is ({len(tries)} tries): {err[:150]}')
+            continue
+        calls = antigravity_calls(f, facts=True)
+        model = calls[-1][3].get('model_enum') if calls else None
+        server = server or antigravity_server()  # only when there is one to tell: on Windows it may ask PowerShell
+        if not model or not server:
+            continue
+        why = antigravity_message(server, cascade, 'Goalcraft: your last request to the model failed with a temporary error'
+                                  f' ({err[:120]}). Go on with this run from where you stopped; don\'t start it over.', model)
+        ag_retried[cascade] = tries + [now]
+        log(f'antigravity: {who} stopped on an error, told to go on ({len(tries) + 1} of {AG_RETRIES}): {err[:150]}'
+            + (f'; Antigravity did not take it: {why}' if why else ''))
 
 
 # Token use. The agents don't know what they spend, but their apps log it on this computer: every
@@ -2295,7 +2382,7 @@ def run():
             startup_entry(pathlib.Path(__file__).resolve())
         except Exception as e:
             log(f'startup entry: {e!r}')
-    counted = 0
+    counted = retried = 0
     while True:
         try:
             if restart_pending:
@@ -2316,6 +2403,9 @@ def run():
             if not stopped and time.time() >= limit_next:
                 limit_next_after(LIMIT_EVERY)  # until this reading ends; a failed one is tried again sooner
                 threading.Thread(target=limit_job, args=(key,), daemon=True).start()
+            if not stopped and time.time() - retried > AG_RETRY_EVERY:
+                retried = time.time()
+                antigravity_retry()
         except Exception as e:  # one bad check doesn't stop the script
             log(f'error: {e!r}')
         time.sleep(EVERY)

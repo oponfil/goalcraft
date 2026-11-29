@@ -119,6 +119,8 @@ Goalcraft can start a funnel's roles itself, one run at a time, each on the exec
 
 Every 10 minutes the script also tells Goalcraft what this computer can run: each app there and its models (Claude's, Codex's from its model cache, Antigravity's as its server lists them), which the card's Launch settings offer. The starts it ran are kept in `~/.goalcraft/launches.json` (whose, on which app, its conversation), so their token use is counted for their role whatever chat its agent names.
 
+A Gemini model's request fails now and then (HTTP 400 "Request contains an invalid argument", 500 or 503: about one answer in 140 in November 2026), and Antigravity stops the conversation's run on "Agent terminated due to error" with a Retry button. For Goalcraft's agents the script presses it for you: every 30 seconds it looks at the conversations changed in the last half hour, and one whose run stopped on such an error at least half a minute ago gets a message to go on from where it stopped (as you would write there), with the model it worked with; at most three times an hour per conversation, and never on a used-up quota or refused access, which a retry doesn't mend. Each is a line in `~/.goalcraft/wake.log`. Your own conversations (with no Goalcraft calls) are left alone.
+
 From Antigravity 2.34 its server takes its token on stdin, not on the command line: the script reads its ports and token from `~/.gemini/antigravity/daemon/hub_*.json`, the newest whose port answers.
 
 ## Limits
