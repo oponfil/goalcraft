@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=d66096eb';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=d66096eb';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=d66096eb';
-import { cronCount, cronTimes } from './cron.js?v=d66096eb';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=4693eaf8';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=4693eaf8';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=4693eaf8';
+import { cronCount, cronTimes } from './cron.js?v=4693eaf8';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -576,9 +576,9 @@ export function mountDashboard(funnels, opts = {}) {
       // changed since: its old runs aren't counted again); a role Goalcraft didn't start, all its runs.
       const c = launchCounts?.get(k);
       const extra = (c ? c.other : scheduled ? Math.max(0, (x?.runs ?? 0) - cronCount(l.schedule, tz, now - WEEK, now)) : x?.runs ?? 0) / WEEK;
-      if (extra > 0) for (let t = now + 0.5 / extra; t <= until; t += 1 / extra) times.push(t);
       const name = `${f.title} · ${a.agent}`;
-      for (const t of times) runs.push({ t, k, l, exs, name });
+      for (const t of times) runs.push({ t, k, l, exs, name, sched: true });
+      if (extra > 0) for (let t = now + 0.5 / extra; t <= until; t += 1 / extra) runs.push({ t, k, l, exs, name, sched: false });
     }
     runs.sort((a, b) => a.t - b.t);
     // Each run's role's next one (how far evenly looks ahead).
@@ -588,29 +588,31 @@ export function mountDashboard(funnels, opts = {}) {
     // What each role will take of each quota until that quota's next reset, and its runs and $ meanwhile:
     // the plan by role (who to slow down).
     const plan = new Map();
+    const entry = (k, name) => { if (!plan.has(k)) plan.set(k, { name, runs: 0, sched: 0, usd: 0, q: new Map(), until: 0, last: null }); return plan.get(k); };
     const add = (quota, pct, t, k, name) => {
       const q = sim.get(quota);
       if (!q || !pct) return;
       q.used += pct;
       if (q.at == null && q.out == null && q.used > 100) q.out = t;
       if (q.at != null || !k) return;
-      const p = plan.get(k) ?? { name, runs: 0, usd: 0, q: new Map() };
+      const p = entry(k, name);
       p.q.set(quota, (p.q.get(quota) ?? 0) + pct);
-      plan.set(k, p);
     };
-    // A run counted in the plan (before the first reset of the quota it went to), with its $.
-    const planRun = (k, name) => {
-      const p = plan.get(k) ?? { name, runs: 0, usd: 0, q: new Map() }, x = roles.get(k);
-      p.runs++; p.usd += x ? x.usd / (launchCounts?.get(k)?.all || x.runs) : 0;
-      plan.set(k, p);
+    // A run counted in the plan (before the first reset of the quota it went to), with its $: on the
+    // schedule or not, and the latest reset its counted runs went up to.
+    const planRun = (k, name, sched, quotas) => {
+      const p = entry(k, name), x = roles.get(k);
+      p.runs++; if (sched) p.sched++;
+      p.usd += x ? x.usd / (launchCounts?.get(k)?.all || x.runs) : 0;
+      for (const quota of quotas) { const s = sim.get(quota); if (s && s.at == null && s.first > p.until) { p.until = s.first; p.last = quota; } }
     };
     for (let i = 0; i < runs.length; i++) {
-      const { t, k, l, exs, name } = runs[i];
+      const { t, k, l, exs, name, sched } = runs[i];
       passReset(t);
       if (!exs.length) {
         // A role Goalcraft doesn't start goes on as its runs went: each adds its quotas' share of them.
         const x = roles.get(k);
-        if (x) { for (const [quota, y] of x.q) add(quota, y.pct / x.runs, t, k, name); if ([...x.q.keys()].some(quota => sim.get(quota)?.at == null)) planRun(k, name); }
+        if (x) { for (const [quota, y] of x.q) add(quota, y.pct / x.runs, t, k, name); const open = [...x.q.keys()].filter(quota => sim.get(quota)?.at == null); if (open.length) planRun(k, name, sched, open); }
         continue;
       }
       const limit = Number(l.quota_limit ?? 95), q = ex => sim.get(quotaKey(ex));
@@ -631,7 +633,7 @@ export function mountDashboard(funnels, opts = {}) {
         const score = e => { const s = q(e), rest = 100 - (s?.used ?? 0); return !s || s.reset - t <= horizon ? rest : rest * horizon / (s.reset - t); };
         ex = ok.reduce((best, e) => score(e) > score(best) + 1e-9 ? e : best);
       }
-      if (sim.get(quotaKey(ex))?.at == null) planRun(k, name);
+      if (sim.get(quotaKey(ex))?.at == null) planRun(k, name, sched, [quotaKey(ex)]);
       add(quotaKey(ex), perRun(k, quotaKey(ex)), t, k, name);
     }
     passReset(until + 1);
@@ -675,10 +677,12 @@ export function mountDashboard(funnels, opts = {}) {
     // what they would cost, by role on hover.
     const lost = [...missed.values()].sort((a, b) => b.usd - a.usd), lostN = lost.reduce((n, m) => n + m.n, 0), lostUsd = lost.reduce((n, m) => n + m.usd, 0);
     const lostLine = lostN ? `<p class="limits-lost" data-tip="${esc(lost.map(m => `${m.name}: ${t('spend.runs', Math.round(m.n))}, ≈ ${fmtCost(m.usd)}`).join('\n'))}">${esc(t('spend.lost', t('spend.runs', Math.round(lostN)), fmtCost(lostUsd)))}</p>` : '';
-    // By role until the resets, most of the quotas first: its runs, their $, and what it takes of each.
-    const byRole = [...plan.values()].filter(p => p.runs).map(p => ({ ...p, pct: [...p.q.values()].reduce((a, b) => a + b, 0) })).sort((a, b) => b.pct - a.pct || b.usd - a.usd);
+    // By role until the resets, the most $ first: its runs (on the schedule and the others apart, and up
+    // to which reset, on hover), their $, and what it takes of each quota.
+    const byRole = [...plan.values()].filter(p => p.runs).sort((a, b) => b.usd - a.usd || b.runs - a.runs);
     const quotaName = q => LIMIT_NAMES[q] ?? q;
-    const planBlock = byRole.length ? `<details class="limits-plan"${spendState.planOpen ? ' open' : ''}><summary>${esc(t('spend.plan'))}</summary><ul>${byRole.map(p => `<li><span class="who" title="${esc(p.name)}">${esc(p.name)}</span><span class="n">${esc(t('spend.runs', Math.round(p.runs)))}</span><b>${esc(fmtCost(p.usd))}</b><span class="shares">${[...p.q].sort((a, b) => b[1] - a[1]).filter(([, v]) => v >= 0.05).map(([q, v]) => `${esc(quotaName(q))} +${esc(fmtPercent(v))}`).join(', ')}</span></li>`).join('')}</ul></details>` : '';
+    const runsTip = p => t('spend.planRuns', Math.round(p.sched), Math.round(p.runs - p.sched), p.last ? `${quotaName(p.last)} ${resetFmt.format(new Date(p.until))}` : '');
+    const planBlock = byRole.length ? `<details class="limits-plan"${spendState.planOpen ? ' open' : ''}><summary>${esc(t('spend.plan'))}</summary><ul>${byRole.map(p => `<li><span class="who" title="${esc(p.name)}">${esc(p.name)}</span><span class="n" data-tip="${esc(runsTip(p))}">${esc(t('spend.runs', Math.round(p.runs)))}</span><b>${esc(fmtCost(p.usd))}</b><span class="shares">${[...p.q].sort((a, b) => b[1] - a[1]).filter(([, v]) => v >= 0.05).map(([q, v]) => `${esc(quotaName(q))} +${esc(fmtPercent(v))}`).join(', ')}</span></li>`).join('')}</ul></details>` : '';
     return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary><ul>${rows}</ul>${lostLine}${planBlock}</details>`;
   }
   // The wake scripts, one per computer, under the spending: only runs on a computer whose script runs

@@ -570,7 +570,8 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 #pop details.limits .fc-icon { display: inline-flex; cursor: help; }
 #pop details.limits details.limits-plan { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
 #pop details.limits details.limits-plan ul { grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1.3fr); font-size: 13px; }
-#pop details.limits details.limits-plan .n { color: var(--muted); white-space: nowrap; text-align: right; }
+#pop details.limits details.limits-plan .n { color: var(--muted); white-space: nowrap; text-align: left; cursor: help; }
+#pop details.limits details.limits-plan b { text-align: left; min-width: 0; }
 #pop details.limits details.limits-plan .shares { color: var(--muted); font-size: 12px; }
 #pop details.limits .limits-lost { margin: 10px 0 0; color: #FF5A4E; font-size: 13px; cursor: help; }
 #pop details.limits .bar.split { display: flex; gap: 2px; background: none; }  /* Antigravity: a part per quota, its percent on hover */
