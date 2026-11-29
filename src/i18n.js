@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=2525f41e';
-import vi from './lang/vi.js?v=2525f41e';
-import ja from './lang/ja.js?v=2525f41e';
-import pt from './lang/pt.js?v=2525f41e';
-import tr from './lang/tr.js?v=2525f41e';
-import ko from './lang/ko.js?v=2525f41e';
+import es from './lang/es.js?v=15528a30';
+import vi from './lang/vi.js?v=15528a30';
+import ja from './lang/ja.js?v=15528a30';
+import pt from './lang/pt.js?v=15528a30';
+import tr from './lang/tr.js?v=15528a30';
+import ko from './lang/ko.js?v=15528a30';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -465,6 +465,8 @@ const STRINGS = {
   'launch.everyHour': L('Every hour', 'Каждый час'),
   'launch.everyHours': L(n => `Every ${n} h`, n => `Каждые ${n} ч`),
   'launch.daily': L('Daily', 'Раз в день'),
+  'launch.everyDays': L(n => `Every ${n} days`, n => `Раз в ${n} дня`),
+  'launch.everyDaysAt': L((n, at) => `every ${n} days at ${at}`, (n, at) => `раз в ${n} дня в ${at}`),
   'launch.weekly1': L('Weekly', 'Раз в неделю'),
   'launch.ownTimes': L('Own time', 'Своё время'),
   'launch.startAt': L('from', 'с'),

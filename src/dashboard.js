@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=2525f41e';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=2525f41e';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=2525f41e';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=15528a30';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=15528a30';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=15528a30';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1053,12 +1053,15 @@ ${how}` : name;
   };
   // A daily schedule as its first start (minutes into the day), its step and, when it stops before the
   // day ends, the last hour it keeps to; once a week, also its day (0 Sunday … 6 Saturday); null for one
-  // that isn't so (days of the month, several days of the week…).
+  // that isn't so (days of the month, several days of the week…). Every 2, 3 or 4 days is a step of 2880,
+  // 4320 or 5760 (its cron's day of the month */2…: counted from the 1st, so a month's end may be closer).
   const paceOf = cron => {
     const f = (cron || '').trim().split(/\s+/);
-    if (f.length !== 5 || f[2] !== '*' || f[3] !== '*') return null;
+    const days = /^\*\/([234])$/.exec(f[2] ?? '');
+    if (f.length !== 5 || (f[2] !== '*' && !days) || f[3] !== '*') return null;
     const mins = fieldValues(f[0], 59), hours = fieldValues(f[1], 23);
     if (!mins?.length || !hours?.length) return null;
+    if (days) return f[4] === '*' && mins.length === 1 && hours.length === 1 ? { start: hours[0] * 60 + mins[0], step: +days[1] * 1440, last: null } : null;
     if (f[4] !== '*') return /^[0-7]$/.test(f[4]) && mins.length === 1 && hours.length === 1
       ? { start: hours[0] * 60 + mins[0], step: 10080, last: null, dow: +f[4] % 7 } : null;
     const gap = list => list.length > 1 ? Math.round((list.at(-1) - list[0]) / (list.length - 1)) : null;
@@ -1071,16 +1074,17 @@ ${how}` : name;
   // Launch's schedule is how often (EVERY, in minutes) and when in each period it starts, to 5 minutes
   // (a start is never more exact than that): every 2 h from 0:30 is 0:30, 2:30, 4:30…; with the day,
   // weekly. One these can't say (9:00 and 18:00, hours it stops at…) is "own time", a cron or times typed.
-  const EVERY = [15, 30, 60, 120, 180, 240, 360, 480, 720, 1440, 10080];
+  const EVERY = [15, 30, 60, 120, 180, 240, 360, 480, 720, 1440, 2880, 4320, 5760, 10080];
   const everyName = m => m < 60 ? t('launch.everyMins', m) : m === 60 ? t('launch.everyHour') : m < 1440 ? t('launch.everyHours', m / 60)
-    : m === 1440 ? t('launch.daily') : t('launch.weekly1');
+    : m === 1440 ? t('launch.daily') : m < 10080 ? t('launch.everyDays', m / 1440) : t('launch.weekly1');
   const periodOf = step => Math.min(step, 1440);
   const everyCron = (step, off, dow) => {
     const mm = off % 60, h = Math.floor(off / 60);
     if (step < 60) { const mins = []; for (let x = off; x < 60; x += step) mins.push(x); return `${mins.join(',')} * * * *`; }
     if (step === 60) return `${mm} * * * *`;
     if (step < 1440) return `${mm} ${h ? h : '*'}/${step / 60} * * *`;
-    return `${mm} ${h} * * ${step === 1440 ? '*' : dow}`;
+    if (step < 10080) return `${mm} ${h} ${step === 1440 ? '*' : `*/${step / 1440}`} * *`;
+    return `${mm} ${h} * * ${dow}`;
   };
   // Two crons that start at the same times.
   const sameCron = (a, b) => {
@@ -1106,6 +1110,7 @@ ${how}` : name;
   // The schedule in words for the title: its times, "every hour at :48" or "every 3 h from 0:48"; another cron as it is.
   const scheduleWords = cron => {
     const sub = paceOf(cron);
+    if ([2880, 4320, 5760].includes(sub?.step)) return t('launch.everyDaysAt', sub.step / 1440, hhmm(sub.start));
     if (sub?.step === 10080) return t('launch.weekly', new Intl.DateTimeFormat(lang, { weekday: 'long' }).format(new Date(2024, 0, 7 + sub.dow)),
       `${Math.floor(sub.start / 60)}:${String(sub.start % 60).padStart(2, '0')}`);
     if (sub && sub.step < 60) {
