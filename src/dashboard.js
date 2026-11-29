@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=0c6a9950';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=0c6a9950';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=0c6a9950';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=2525f41e';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=2525f41e';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=2525f41e';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1212,7 +1212,7 @@ ${how}` : name;
       : pcs.length ? `<p class="l-row l-one">${esc(t('launch.computer'))}: ${esc(pcs[0].name)}</p>` : '';
     const form = scheduleForm(l.schedule);
     const guide = l.guide_url ? `<a class="launch-guide" href="${esc(l.guide_url)}" target="_blank" rel="noopener" data-tip="${esc(t('launch.guideTip'))}">${NOTE_ICON}<span>${esc(t('launch.guide'))}</span></a>` : '';
-    return `<div class="launch"><details class="launch-box"><summary><span class="l-title fold-title">${esc(launchTitle(l.schedule_on, l.schedule))}</span></summary>
+    return `<div class="launch"><details class="launch-box"><summary><span class="l-title fold-title">${esc(launchTitle(l.schedule_on, l.schedule))}</span><span class="l-state" aria-live="polite"></span></summary>
       <div class="l-row"><label class="l-sched" data-tip="${esc(t('launch.scheduleTip'))}"><input type="checkbox" class="switch l-on"${l.schedule_on && l.schedule ? ' checked' : ''}>${esc(t('launch.schedule'))}</label>${guide}</div>
       <div class="l-pace"><select class="l-every"><option value="own"${form.own ? ' selected' : ''}>${esc(t('launch.ownTimes'))}</option>${EVERY.map(m => `<option value="${m}"${form.every === m ? ' selected' : ''}>${esc(everyName(m))}</option>`).join('')}</select>
         <div class="l-when"><select class="l-dow"${form.every === 10080 ? '' : ' hidden'}>${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}"${form.dow === d ? ' selected' : ''}>${esc(new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(new Date(2024, 0, 7 + d)))}</option>`).join('')}</select>
@@ -1326,17 +1326,19 @@ ${how}` : name;
       if (pc) Object.assign(patch, { computer: pc.value, computer_fallback: box.querySelector('.l-fallback').checked });
       // Kept at once, so the card opened again while this is on its way shows it.
       launchSaved.set(launchKey(a), { at: Date.now(), launch: { ...patch, executors } });
-      say(t('launch.saving'), true);
+      // Saving… and Saved on Launch's own line, at its right, where the eye is (not under the list).
+      const state = box.querySelector('.l-state');
+      state.textContent = t('launch.saving'); say('');
       const title = box.querySelector('.l-title'), was = title.textContent;
       title.textContent = launchTitle(patch.schedule_on, patch.schedule);
       const error = await opts.onLaunch(a, patch, executors);
       if (!error) {
         Object.assign(l, patch, { executors });
-        say(t('launch.saved'), true);
-        setTimeout(() => { if (msg.textContent === t('launch.saved')) say(''); }, 2000);
+        state.textContent = t('launch.saved');
+        setTimeout(() => { if (state.textContent === t('launch.saved')) state.textContent = ''; }, 2000);
       } else {
         launchSaved.delete(launchKey(a));
-        title.textContent = was;
+        title.textContent = was; state.textContent = '';
         say(error);
       }
     };

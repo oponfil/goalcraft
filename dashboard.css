@@ -226,6 +226,7 @@ button.btn { background: none; font: inherit; cursor: pointer; }
 #pop details.launch-box summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; color: var(--muted); list-style: none; }
 #pop details.launch-box summary::-webkit-details-marker { display: none; }
 #pop details.launch-box summary:hover .l-title { color: var(--text); }
+#pop details.launch-box summary .l-state { margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
 #pop .l-run { align-self: center; margin-left: 4px; color: #F2C14E; text-decoration: none; white-space: nowrap; cursor: pointer; }
 #pop .l-run-state { align-self: center; margin-left: 4px; color: var(--muted); font-size: 13px; }  /* in place of Run now while the role waits or works */
 #pop .l-run:hover { text-decoration: underline; }
