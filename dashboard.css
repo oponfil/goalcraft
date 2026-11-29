@@ -235,10 +235,11 @@ button.btn { background: none; font: inherit; cursor: pointer; }
 #pop .launch-box .l-row select { margin-left: auto; }
 #pop .launch-box .pop-note { margin: 4px 0 0; }
 #pop .launch-box input.l-times, #pop .launch-box select.ex-add { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; }
-#pop .launch-box .l-pace { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
-#pop .launch-box .l-pace select.l-every { flex: 1; min-width: 0; }
-#pop .launch-box .l-pace input.l-at { width: 52px; text-align: center; }
-#pop .launch-box .l-pace [hidden], #pop .launch-box input.l-times[hidden] { display: none; }
+#pop .launch-box .l-pace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-top: 6px; }
+#pop .launch-box .l-when { display: flex; gap: 6px; min-width: 0; }
+#pop .launch-box .l-pace select, #pop .launch-box .l-when > * { flex: 1; min-width: 0; width: 100%; box-sizing: border-box; }
+#pop .launch-box .l-when input.l-times { margin-top: 0; }
+#pop .launch-box .l-pace [hidden] { display: none; }
 #pop .launch-box input:not([type=checkbox]), #pop .launch-box select {
   padding: 4px 6px; background: var(--bg); border: 2px solid var(--border); color: var(--text); font: 13px/1.3 var(--font); border-radius: 0;
 }

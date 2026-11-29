@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=54841db7';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=54841db7';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=54841db7';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=0c6a9950';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=0c6a9950';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=0c6a9950';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1068,35 +1068,41 @@ ${how}` : name;
     const g = gap(hours);
     return { start: hours[0] * 60 + mins[0], step: g * 60, last: hours.at(-1) + g > 23 ? null : hours.at(-1) };
   };
-  const paceCron = ({ start, step, last, dow }) => {
-    const mm = start % 60, h = Math.floor(start / 60) % 24;
-    if (step >= 10080) return `${mm} ${h} * * ${dow ?? 1}`;
-    if (step < 60) {
-      const mins = []; for (let x = mm % step; x < 60; x += step) mins.push(x);
-      return `${mins.join(',')} ${last == null ? (h ? `${h}-23` : '*') : last > h ? `${h}-${last}` : h} * * *`;
-    }
-    const n = step / 60;
-    if (n >= 24 || (last != null && h + n > last)) return `${mm} ${h} * * *`;
-    if (last != null) return `${mm} ${h}-${last}${n > 1 ? `/${n}` : ''} * * *`;
-    return n === 1 ? (h ? `${mm} ${h}-23 * * *` : `${mm} * * * *`) : `${mm} ${h || '*'}/${n} * * *`;
-  };
-  // Launch's schedule is how often, from what time (and on which day, weekly): EVERY, in minutes. One
-  // these can't say (9:00 and 18:00, hours it stops at…) is "own times", typed as times or a cron.
+  // Launch's schedule is how often (EVERY, in minutes) and when in each period it starts, to 5 minutes
+  // (a start is never more exact than that): every 2 h from 0:30 is 0:30, 2:30, 4:30…; with the day,
+  // weekly. One these can't say (9:00 and 18:00, hours it stops at…) is "own time", a cron or times typed.
   const EVERY = [15, 30, 60, 120, 180, 240, 360, 480, 720, 1440, 10080];
   const everyName = m => m < 60 ? t('launch.everyMins', m) : m === 60 ? t('launch.everyHour') : m < 1440 ? t('launch.everyHours', m / 60)
     : m === 1440 ? t('launch.daily') : t('launch.weekly1');
+  const periodOf = step => Math.min(step, 1440);
+  const everyCron = (step, off, dow) => {
+    const mm = off % 60, h = Math.floor(off / 60);
+    if (step < 60) { const mins = []; for (let x = off; x < 60; x += step) mins.push(x); return `${mins.join(',')} * * * *`; }
+    if (step === 60) return `${mm} * * * *`;
+    if (step < 1440) return `${mm} ${h ? h : '*'}/${step / 60} * * *`;
+    return `${mm} ${h} * * ${step === 1440 ? '*' : dow}`;
+  };
   // Two crons that start at the same times.
   const sameCron = (a, b) => {
     const x = a.split(' '), y = b.split(' ');
     return [[0, 59], [1, 23]].every(([i, max]) => String(fieldValues(x[i], max)) === String(fieldValues(y[i], max))) && x.slice(2).join(' ') === y.slice(2).join(' ');
   };
-  // The schedule as the form shows it: { every, start, dow }, or { own: true }.
+  // The schedule as the form shows it: { every, off, dow }, or { own: true }.
   const scheduleForm = cron => {
-    if (!cron) return { every: 60, start: 0, dow: 1 };
+    if (!cron) return { every: 60, off: 0, dow: 1 };
     const p = paceOf(cron);
-    return p && p.last == null && EVERY.includes(p.step) && sameCron(paceCron(p), cron) ? { every: p.step, start: p.start, dow: p.dow ?? 1 } : { own: true };
+    if (!p || p.last != null || !EVERY.includes(p.step)) return { own: true };
+    const off = p.step >= 1440 ? p.start : p.start % p.step, dow = p.dow ?? 1;
+    return sameCron(everyCron(p.step, off, dow), cron) ? { every: p.step, off, dow } : { own: true };
   };
   const hhmm = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  // The starts to pick from in a period, every 5 minutes ("from 0:00", "from 0:05"…), and the one it has
+  // if that isn't one of them (an older schedule at :07).
+  const startOptions = (step, off) => {
+    const list = []; for (let x = 0; x < periodOf(step); x += 5) list.push(x);
+    if (!list.includes(off)) list.push(off), list.sort((a, b) => a - b);
+    return list.map(x => `<option value="${x}"${x === off ? ' selected' : ''}>${esc(t('launch.startAt'))} ${hhmm(x)}</option>`).join('');
+  };
   // The schedule in words for the title: its times, "every hour at :48" or "every 3 h from 0:48"; another cron as it is.
   const scheduleWords = cron => {
     const sub = paceOf(cron);
@@ -1208,10 +1214,10 @@ ${how}` : name;
     const guide = l.guide_url ? `<a class="launch-guide" href="${esc(l.guide_url)}" target="_blank" rel="noopener" data-tip="${esc(t('launch.guideTip'))}">${NOTE_ICON}<span>${esc(t('launch.guide'))}</span></a>` : '';
     return `<div class="launch"><details class="launch-box"><summary><span class="l-title fold-title">${esc(launchTitle(l.schedule_on, l.schedule))}</span></summary>
       <div class="l-row"><label class="l-sched" data-tip="${esc(t('launch.scheduleTip'))}"><input type="checkbox" class="switch l-on"${l.schedule_on && l.schedule ? ' checked' : ''}>${esc(t('launch.schedule'))}</label>${guide}</div>
-      <div class="l-pace"><select class="l-every">${EVERY.map(m => `<option value="${m}"${form.every === m ? ' selected' : ''}>${esc(everyName(m))}</option>`).join('')}<option value="own"${form.own ? ' selected' : ''}>${esc(t('launch.ownTimes'))}</option></select>
-        <span class="l-at-word"${form.own ? ' hidden' : ''}>${esc(t('launch.startAt'))}</span><input class="l-at" value="${esc(form.own ? '' : hhmm(form.start))}" placeholder="9:00"${form.own ? ' hidden' : ''}>
-        <select class="l-dow"${form.every === 10080 ? '' : ' hidden'}>${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}"${form.dow === d ? ' selected' : ''}>${esc(new Intl.DateTimeFormat(lang, { weekday: 'long' }).format(new Date(2024, 0, 7 + d)))}</option>`).join('')}</select></div>
-      <input class="l-times" value="${esc(form.own ? timesOf(l.schedule) : '')}" placeholder="${esc(t('launch.times'))}"${form.own ? '' : ' hidden'}>
+      <div class="l-pace"><select class="l-every"><option value="own"${form.own ? ' selected' : ''}>${esc(t('launch.ownTimes'))}</option>${EVERY.map(m => `<option value="${m}"${form.every === m ? ' selected' : ''}>${esc(everyName(m))}</option>`).join('')}</select>
+        <div class="l-when"><select class="l-dow"${form.every === 10080 ? '' : ' hidden'}>${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}"${form.dow === d ? ' selected' : ''}>${esc(new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(new Date(2024, 0, 7 + d)))}</option>`).join('')}</select>
+          <select class="l-at"${form.own ? ' hidden' : ''}>${startOptions(form.every ?? 60, form.off ?? 0)}</select>
+          <input class="l-times" value="${esc(form.own ? timesOf(l.schedule) : '')}" placeholder="${esc(t('launch.times'))}"${form.own ? '' : ' hidden'}></div></div>
       <p class="pop-note l-free"${l.schedule && l.schedule_on ? ' hidden' : ''}>${esc(t('launch.noSchedule'))}</p>
       ${computer}
       <div class="ex-list">${shownExecutors(l, main).map(e => exRow(e, apps)).join('')}</div>
@@ -1237,14 +1243,14 @@ ${how}` : name;
     // How often, from what time, on which day (weekly), or own times typed: each shows only where it counts.
     const every = box.querySelector('.l-every'), at = box.querySelector('.l-at'), dow = box.querySelector('.l-dow'), times = box.querySelector('.l-times');
     let touched = false;  // the schedule's own controls changed: a role with none so far gets this one
-    const sync = () => {
-      const own = every.value === 'own';
-      times.hidden = !own; at.hidden = own; box.querySelector('.l-at-word').hidden = own; dow.hidden = every.value !== '10080';
-    };
+    // Another period: the starts in it, the one picked kept as far as it fits ("from 10:30" daily is
+    // "from 0:30" every 2 h).
     every.addEventListener('change', () => {
-      sync();
-      if (every.value === 'own') { if (!times.value.trim()) times.value = l.schedule ? timesOf(l.schedule) : ''; times.focus(); }
-      else if (!at.value.trim()) at.value = '0:00';
+      const own = every.value === 'own';
+      times.hidden = !own; at.hidden = own; dow.hidden = every.value !== '10080';
+      if (own) { if (!times.value.trim()) times.value = l.schedule ? timesOf(l.schedule) : ''; times.focus(); return; }
+      const step = +every.value, off = +at.value % periodOf(step);
+      at.innerHTML = startOptions(step, off - off % 5);
     });
     for (const el of [every, at, dow, times]) el.addEventListener('change', () => { touched = true; });
     // Another Antigravity model: the efforts it has, the one picked kept when it has it too.
@@ -1307,9 +1313,7 @@ ${how}` : name;
         schedule = cronOf(text);
         if (!schedule) return say(t('launch.badTimes'));
       } else if (touched || l.schedule || on) {
-        const m = /^(\d{1,2})[:.](\d{2})$/.exec(at.value.trim());
-        if (!m || +m[1] > 23 || +m[2] > 59) return say(t('launch.badStart'));
-        schedule = paceCron({ start: +m[1] * 60 + +m[2], step: +every.value, last: null, dow: +dow.value });
+        schedule = everyCron(+every.value, +at.value, +dow.value);
       }
       if (schedule && cronMinGap(schedule) < MIN_GAP) return say(t('launch.tooOften', MIN_GAP));
       // Those of apps the main computer doesn't have stay as they are, in their places.

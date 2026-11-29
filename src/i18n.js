@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=54841db7';
-import vi from './lang/vi.js?v=54841db7';
-import ja from './lang/ja.js?v=54841db7';
-import pt from './lang/pt.js?v=54841db7';
-import tr from './lang/tr.js?v=54841db7';
-import ko from './lang/ko.js?v=54841db7';
+import es from './lang/es.js?v=0c6a9950';
+import vi from './lang/vi.js?v=0c6a9950';
+import ja from './lang/ja.js?v=0c6a9950';
+import pt from './lang/pt.js?v=0c6a9950';
+import tr from './lang/tr.js?v=0c6a9950';
+import ko from './lang/ko.js?v=0c6a9950';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -466,7 +466,7 @@ const STRINGS = {
   'launch.everyHours': L(n => `Every ${n} h`, n => `Каждые ${n} ч`),
   'launch.daily': L('Daily', 'Раз в день'),
   'launch.weekly1': L('Weekly', 'Раз в неделю'),
-  'launch.ownTimes': L('Own times…', 'Своё время…'),
+  'launch.ownTimes': L('Own time', 'Своё время'),
   'launch.startAt': L('from', 'с'),
   'launch.noSchedule': L('No schedule: the agent says when it runs next; if it names no time, the role is on pause.', 'Без расписания агент сам говорит, когда проснуться; не назвал время — роль на паузе.'),
   'launch.even': L('Evenly by the plans\' quotas', 'Равномерно по квотам'),
@@ -507,7 +507,6 @@ const STRINGS = {
   'launch.badTimes': L('Write times like 9:00, 18:00 (same minutes), or a cron of five fields.', 'Напишите время вида 9:00, 18:00 (с одинаковыми минутами) или cron из пяти полей.'),
   'launch.saving': L('Saving…', 'Сохраняю…'),
   'launch.saved': L('Saved', 'Сохранено'),
-  'launch.badStart': L('Write the start time like 9:00.', 'Напишите время начала вида 9:00.'),
   'launch.tooOften': L((n) => `At most every ${n} minutes: a role doesn't start more often (its starts wait their turn).`, (n) => `Не чаще раза в ${n} минут: чаще роль не запускается (запуски ждут своей очереди).`),
   'launch.noExecutors': L('Turn on at least one executor.', 'Включите хотя бы одного исполнителя.'),
   'launch.notStarted': L('did not start', 'не начал'),

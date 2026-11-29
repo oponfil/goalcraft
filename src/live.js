@@ -1,5 +1,5 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=54841db7';
+import { supabase } from './auth.js?v=0c6a9950';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
