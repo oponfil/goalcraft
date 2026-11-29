@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=99afdc96';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=99afdc96';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=99afdc96';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=d2d2d5e0';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=d2d2d5e0';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=d2d2d5e0';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -136,6 +136,7 @@ function openApp(e) {
 // opts.clock(scene): text for the right corner of the header.
 // opts.onAnswer(questionId, text): the person answered one of an agent's questions (live only).
 // opts.onCloseReplies(ids): the person closed the agent's replies to their answers (live only).
+// opts.onCardClosed(): a card was closed; data that came while it was open can be shown now.
 // The shortest time between two starts of a cron, in minutes, from its minute field (a role runs at
 // most every 10 minutes): its minutes in an hour, and the next hour's first after the last.
 function cronMinGap(cron) {
@@ -1553,7 +1554,12 @@ ${how}` : name;
     pop.style.left = Math.max(8, Math.min(viewW() - pw - 8, e.clientX - pw / 2)) + 'px';
     pop.style.top = Math.max(8, Math.min(window.innerHeight - ph - 8, e.clientY + 14)) + 'px';
   }
-  function hidePop() { pop.hidden = true; tip.hidden = true; }
+  function hidePop() {
+    tip.hidden = true;
+    if (pop.hidden) return;
+    pop.hidden = true;
+    opts.onCardClosed?.();
+  }
   // A card grows after it opens (its runs, a chart, folded questions), or the window shrinks: it
   // moves up and left as much as it needs to stay whole on the screen.
   const keepPop = () => {
@@ -1629,11 +1635,10 @@ ${how}` : name;
   return {
     // New data from the agents: rebuild the scene, keep the viewer's order and scroll.
     setFunnels(next) {
-      // Not while the person types in the card (an answer, a message, own times): the new data waits for
-      // them to leave the field. A list or a switch picked in it doesn't hold it back (a schedule just
-      // picked would show its agent's old wake time until the card was left).
-      const el = document.activeElement;
-      if (!pop.hidden && pop.contains(el) && el.matches('textarea, input:not([type=checkbox])')) return false;
+      // Not while a card is open: what it shows (an agent's wake time, a schedule just picked) holds
+      // still while the person reads and changes it; the board takes the new data once it's closed
+      // (opts.onCardClosed).
+      if (!pop.hidden) return false;
       scene = new Scene(canvas, next, { live: opts.live, heaps: scene.heaps, grow: scene.grow, from: scene });
       loadOrder();
       scene.resize(scale, window.devicePixelRatio || 1);
