@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=8ef67ff0';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=8ef67ff0';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=8ef67ff0';
-import { cronCount, cronTimes } from './cron.js?v=8ef67ff0';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=83f8bebb';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=83f8bebb';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=83f8bebb';
+import { cronCount, cronTimes } from './cron.js?v=83f8bebb';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -736,9 +736,12 @@ export function mountDashboard(funnels, opts = {}) {
   // The spending as last read (a year of runs, a few seconds to load): the card shows it at once and
   // reads it again behind, redrawn only if something changed. Read once in the background after the
   // board loads too, so even its first opening doesn't wait.
+  // A read that hangs (a request the network dropped, the computer asleep) is given up after 20 seconds,
+  // so the next opening reads again instead of waiting on it for good.
   let spendCache = null, spendLoading = null, launchCounts = null;
-  const loadSpend = () => (spendLoading ??= Promise.all([opts.spending(Date.now() - 366 * 864e5), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null,
-    opts.launchCounts ? opts.launchCounts().catch(() => null) : null])
+  const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+  const loadSpend = () => (spendLoading ??= timeout(Promise.all([opts.spending(Date.now() - 366 * 864e5), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null,
+    opts.launchCounts ? opts.launchCounts().catch(() => null) : null]), 20000)
     .then(([rows, scripts, counts]) => { markScripts(scripts); launchCounts = counts ?? launchCounts; return (spendCache = { rows, scripts, sig: `${rows.length}|${rows.at(-1)?.at}|${rows.reduce((n, r) => n + (r.cost ?? 0), 0)}|${JSON.stringify(scripts)}|${JSON.stringify([...(counts ?? [])])}` }); })
     .finally(() => { spendLoading = null; }));
   if (opts.spending) setTimeout(() => loadSpend().catch(() => {}), 3000);

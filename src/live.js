@@ -1,6 +1,6 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=8ef67ff0';
-import { cronNext } from './cron.js?v=8ef67ff0';
+import { supabase } from './auth.js?v=83f8bebb';
+import { cronNext } from './cron.js?v=83f8bebb';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -11,13 +11,17 @@ const WINDOW_DAYS = 7;
 // and came back (9 → 8 → 9) adds nothing again. Until there are two reports to compare it is 0: "+0".
 // Every row of a query, page by page: the database gives at most 1000 rows at a time, and the count
 // reports run to thousands a week. query() builds the query afresh for each page.
-async function all(query, page = 1000) {
+// After a full first page, four at a time: a year of spending is five pages and more, and one after
+// another from far away (Japan, say) they took a long while each.
+async function all(query, page = 1000, wave = 4) {
   const rows = [];
-  for (let from = 0; ; from += page) {
-    const { data, error } = await query().range(from, from + page - 1);
-    if (error) return { data: null, error };
-    rows.push(...data);
-    if (data.length < page) return { data: rows, error: null };
+  for (let from = 0, n = 1; ; from += page * n, n = wave) {
+    const got = await Promise.all(Array.from({ length: n }, (_, i) => query().range(from + i * page, from + (i + 1) * page - 1)));
+    for (const { data, error } of got) {
+      if (error) return { data: null, error };
+      rows.push(...data);
+      if (data.length < page) return { data: rows, error: null };
+    }
   }
 }
 
