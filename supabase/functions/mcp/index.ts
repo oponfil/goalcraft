@@ -558,13 +558,15 @@ function server(db: Db, caller: Caller) {
     annotations: { title: 'Write to another agent', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (a) => {
     const f = await funnelRow(db, a.funnel_id)
-    const at = check(await db.from('presence').select('agent, zone').eq('funnel_id', f.id)) as any[]
+    const at = check(await db.from('presence').select('agent, zone, chat_url').eq('funnel_id', f.id)) as any[]
     // Any agent of the funnel writes to any other agent of the same funnel; never across funnels.
     const names = at.map(p => p.agent)
     if (!names.includes(a.agent)) fail(`"${a.agent}" is not an agent of ${a.funnel_id}: take your place there with set_agent_state first. Only agents of the same funnel write to each other`)
     if (a.to === a.agent) fail('That is you: write to another agent of this funnel')
     if (!names.includes(a.to)) fail(`No agent "${a.to}" in ${a.funnel_id}. Agents there: ${names.filter(n => n !== a.agent).join(', ') || 'none'}`)
-    const m = check(await db.from('agent_messages').insert({ funnel_id: f.id, agent: a.to, from_agent: a.agent, text: a.text }).select('id').single()) as { id: string }
+    // The conversation it is written from (its run's): the reply goes on there, not in a newer one.
+    const from_chat = at.find(p => p.agent === a.agent)?.chat_url ?? null
+    const m = check(await db.from('agent_messages').insert({ funnel_id: f.id, agent: a.to, from_agent: a.agent, from_chat, text: a.text }).select('id').single()) as { id: string }
     return text({ sent: m.id, to: a.to })
   })
 

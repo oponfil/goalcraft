@@ -110,16 +110,17 @@ export function prompt(role: Row, funnel: Row, presence: Row | null, ex: Row, re
 }
 
 // The app a conversation is in, by its link, when the wake script can go on in it (Claude Code's
-// --resume, codex exec resume); null for one it can't (Antigravity, a web chat): a new one then.
-// Grok Bot's bot is one conversation anyway.
+// --resume, codex exec resume, a Grok Bot bot's one conversation); null for one it can't (Antigravity, a
+// web chat).
 export function chatApp(url: string | null | undefined): string | null {
   if (!url) return null
-  return /^claude:/i.test(url) ? 'claude' : /^codex:/i.test(url) ? 'codex' : null
+  return /^claude:/i.test(url) ? 'claude' : /^codex:/i.test(url) ? 'codex' : /^grokbot:/i.test(url) ? 'grok' : null
 }
 const CHAT_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 // The computer a conversation of the agent is on: that of the start whose run worked in it (its link may
 // be written two ways, claude://resume?session=<id> and the app's own, so it is matched by its id).
 async function chatPc(admin: any, funnelId: string, agent: string, url: string | null): Promise<string | null> {
+  if (chatApp(url) === 'grok') return null  // the bot's conversation is in Grok Bot, reached from any computer
   const id = url?.match(CHAT_ID)?.[0]
   if (!id) return null
   const { data } = await admin.from('agent_runs').select('launch:role_launches!agent_runs_launch_id_fkey (computer)')
@@ -131,7 +132,7 @@ async function chatPc(admin: any, funnelId: string, agent: string, url: string |
 // One pass for one person (see above). Returns the starts this computer (key) may take now.
 export async function dispatch(admin: any, user: string, key: Row) {
   const now = Date.now(), iso = (t: number) => new Date(t).toISOString()
-  const [roles, execs, open, keys, readings, presence, funnels, unread, answered] = await Promise.all([
+  const [roles, execs, open, keys, readings, presence, funnels, unread, answered, replied] = await Promise.all([
     admin.from('role_launch').select('*').eq('user_id', user),
     admin.from('role_executors').select('*').eq('user_id', user).order('position'),
     admin.from('role_launches').select('*').eq('user_id', user).is('ended_at', null),
@@ -141,6 +142,9 @@ export async function dispatch(admin: any, user: string, key: Row) {
     admin.from('funnels').select('id, key, title, guide_url').eq('user_id', user),
     admin.from('agent_messages').select('id, funnel_id, agent, sent_at').eq('user_id', user).is('read_at', null).is('woken_at', null).gte('sent_at', iso(now - 86400e3)),
     admin.from('questions').select('id, funnel_id, agent, answered_at, chat_url, computer').eq('user_id', user).not('answered_at', 'is', null).is('replied_at', null).is('woken_at', null).gte('answered_at', iso(now - 86400e3)),
+    // Another agent's reply to what a role wrote to it: the role reads it in the conversation it wrote from.
+    admin.from('agent_messages').select('id, funnel_id, from_agent, from_chat, replied_at').eq('user_id', user).not('from_agent', 'is', null)
+      .not('replied_at', 'is', null).is('reply_read_at', null).is('reply_woken_at', null).gte('replied_at', iso(now - 86400e3)),
   ])
   if (roles.error || execs.error || open.error || keys.error) throw new Error('orchestrator: read failed')
   if (!roles.data?.length) return []
@@ -179,6 +183,9 @@ export async function dispatch(admin: any, user: string, key: Row) {
     for (const l of [...starts]) {
       if (l.claimed_at && !l.started_at && now - Date.parse(l.claimed_at) > SILENT) {
         await end(l, 'not_started', 'the agent did not report work within 10 minutes')
+        // One in a conversation isn't given to another executor (that would be a new conversation): what
+        // it was for waits for the role's next run, which reads it.
+        if (chatApp(l.chat_url)) continue
         // The same start again, for the executors that haven't failed it.
         const { data: again } = await admin.from('role_launches').insert({ funnel_id: l.funnel_id, agent: l.agent, user_id: user, reason: l.reason, due_at: iso(now),
           chat_url: l.chat_url ?? null, chat_computer: l.chat_computer ?? null, skip_executors: skipAfter(l) }).select('*').single()
@@ -224,17 +231,31 @@ export async function dispatch(admin: any, user: string, key: Row) {
       }
       const msgs = (unread.data ?? []).filter((m: Row) => m.funnel_id === role.funnel_id && m.agent === role.agent)
       const ans = (answered.data ?? []).filter((a: Row) => a.funnel_id === role.funnel_id && a.agent === role.agent)
+      const reps = (replied.data ?? []).filter((m: Row) => m.funnel_id === role.funnel_id && m.from_agent === role.agent)
       let chat: { chat_url: string, chat_computer: string | null } | null = null
-      if (!due && !queued && (msgs.length || ans.length)) {
-        due = { reason: msgs.length ? 'message' : 'answer', at: now }
-        // An answer goes on in the conversation its question was asked in; a message in the agent's own,
-        // the one its card opens. Never a new one, while that conversation can be continued.
-        const asked = [...ans].sort((a: Row, b: Row) => Date.parse(b.answered_at) - Date.parse(a.answered_at)).find((a: Row) => chatApp(a.chat_url))
-        if (!msgs.length && asked) chat = { chat_url: asked.chat_url, chat_computer: asked.computer ?? await chatPc(admin, role.funnel_id, role.agent, asked.chat_url) }
-        else if (chatApp(p?.chat_url)) chat = { chat_url: p!.chat_url, chat_computer: await chatPc(admin, role.funnel_id, role.agent, p!.chat_url) }
+      if (!due && !queued && (msgs.length || ans.length || reps.length)) {
+        // Everything said to the role goes on in a conversation of its, never a new one: an answer (the
+        // person's to its question, another agent's to what it wrote) in the conversation that asked; a
+        // message in the one of its last run. One conversation a start: the person's answers first, then
+        // the agents' replies, then messages; the rest go on in theirs after it. Only a role that never ran
+        // (no conversation yet) starts as a scheduled run does.
+        const last = p?.chat_url ?? null
+        const replyChat = (m: Row) => m.from_chat ?? last
+        const pick = [...ans].sort((a: Row, b: Row) => Date.parse(b.answered_at) - Date.parse(a.answered_at))[0]?.chat_url
+          ?? [...reps].sort((a: Row, b: Row) => Date.parse(b.replied_at) - Date.parse(a.replied_at)).map(replyChat)[0] ?? last
+        const these = { ans: ans.filter((a: Row) => (a.chat_url ?? last) === pick), reps: reps.filter((m: Row) => replyChat(m) === pick), msgs: pick === last ? msgs : [] }
         const t = iso(now)
-        if (msgs.length) await admin.from('agent_messages').update({ woken_at: t }).in('id', msgs.map((m: Row) => m.id))
-        if (ans.length) await admin.from('questions').update({ woken_at: t }).in('id', ans.map((a: Row) => a.id))
+        if (these.msgs.length) await admin.from('agent_messages').update({ woken_at: t }).in('id', these.msgs.map((m: Row) => m.id))
+        if (these.ans.length) await admin.from('questions').update({ woken_at: t }).in('id', these.ans.map((a: Row) => a.id))
+        if (these.reps.length) await admin.from('agent_messages').update({ reply_woken_at: t }).in('id', these.reps.map((m: Row) => m.id))
+        if (!pick) due = { reason: these.msgs.length ? 'message' : 'answer', at: now }
+        else if (chatApp(pick) && mine.some((e: Row) => e.enabled && e.app === chatApp(pick))) {
+          const asked = these.ans.find((a: Row) => a.chat_url === pick)
+          chat = { chat_url: pick, chat_computer: asked?.computer ?? await chatPc(admin, role.funnel_id, role.agent, pick) }
+          due = { reason: these.ans.length ? 'answer' : 'message', at: now }
+        }
+        // A conversation the script can't go on in (Antigravity), or on an app off for the role: nothing
+        // starts, and the role's next run reads it.
       }
       if (due) {
         const { data } = await admin.from('role_launches').insert({ funnel_id: role.funnel_id, agent: role.agent, user_id: user, reason: due.reason, due_at: iso(due.at), ...chat }).select('*').single()
@@ -261,15 +282,19 @@ export async function dispatch(admin: any, user: string, key: Row) {
       const all = keys.data ?? []
       const home = role.computer ?? [...all].sort((a: Row, b: Row) => Date.parse(a.created_at) - Date.parse(b.created_at))[0]?.computer
       // A start that goes on in a conversation (an answer, a message): on that conversation's app and
-      // computer, where it is. With no executor on for that app, it opens a new one as any start does.
-      const goOn = waiting.chat_url && mine.some((e: Row) => e.enabled && e.app === chatApp(waiting.chat_url)) ? waiting : null
+      // computer, where it is, and on no other. With that app off for the role, it doesn't start (the
+      // role's next run reads what it was for).
+      const goOn = chatApp(waiting.chat_url) ? waiting : null
+      const off = !!goOn && !mine.some((e: Row) => e.enabled && e.app === chatApp(goOn.chat_url))
+      if (off) await end(waiting, 'skipped', `its conversation is on ${chatApp(goOn!.chat_url)}, off for this role: its next run reads it`)
       const there = goOn?.chat_computer ?? null
       const allowed = there ? all.filter((k: Row) => k.computer === there) : role.computer_fallback ? all : all.filter((k: Row) => k.computer === home)
-      const ex = choose(role, goOn ? mine.filter((e: Row) => e.app === chatApp(goOn.chat_url)) : mine, allowed, q, now, horizon - now, skip)
+      const ex = off ? null : choose(role, goOn ? mine.filter((e: Row) => e.app === chatApp(goOn.chat_url)) : mine, allowed, q, now, horizon - now, skip)
       if (!ex) {
+        // Why it waits (one ended above, its app off, needs none).
         const note = there ? `waiting for ${there}, where its conversation is, or quotas used up`
           : role.computer_fallback ? 'no executor can take it now (computers off, quotas used up)' : `waiting for ${home} (no spare computer allowed), or quotas used up`
-        if (waiting.note !== note) await admin.from('role_launches').update({ note }).eq('id', waiting.id)
+        if (!off && waiting.note !== note) await admin.from('role_launches').update({ note }).eq('id', waiting.id)
       } else {
         if (waiting.executor_id !== ex.id) {
           await admin.from('role_launches').update({ executor_id: ex.id, app: ex.app, model: ex.model, effort: ex.effort, note: null }).eq('id', waiting.id)
@@ -329,6 +354,8 @@ export async function launchDone(admin: any, user: string, id: string, ok: boole
   if (!l || l.ended_at) return
   if (!l.started_at) {
     await admin.from('role_launches').update({ ended_at: new Date().toISOString(), outcome: ok ? 'not_started' : 'failed', note: (note ?? '').slice(0, 300) || null }).eq('id', id)
+    // One in a conversation isn't given to another executor (a new conversation): the role's next run reads it.
+    if (chatApp(l.chat_url)) return
     await admin.from('role_launches').insert({ funnel_id: l.funnel_id, agent: l.agent, user_id: user, reason: l.reason, due_at: new Date().toISOString(),
       chat_url: l.chat_url ?? null, chat_computer: l.chat_computer ?? null, skip_executors: skipAfter(l) })
   } else if (note) {

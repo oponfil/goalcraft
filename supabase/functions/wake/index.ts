@@ -257,7 +257,7 @@ Deno.serve(async (req) => {
       .not('answered_at', 'is', null).is('replied_at', null).is('woken_at', null).gte('answered_at', iso(now - FRESH)),
     admin.from('agent_wakes').select('funnel_id, agent, signal_at'),
     // An agent's reply to what another agent of its funnel wrote to it: the sender wakes to read it.
-    admin.from('agent_messages').select('id, funnel_id, from_agent').eq('user_id', user).not('from_agent', 'is', null)
+    admin.from('agent_messages').select('id, funnel_id, from_agent, from_chat').eq('user_id', user).not('from_agent', 'is', null)
       .not('replied_at', 'is', null).is('reply_read_at', null).is('reply_woken_at', null).gte('replied_at', iso(now - FRESH)),
   ])
   if (presence.error || messages.error || answers.error || wakes.error || replies.error) return json({ error: 'failed' }, 500)
@@ -295,7 +295,7 @@ Deno.serve(async (req) => {
   }
   for (const m of replies.data ?? []) {
     const p = at.get(`${m.funnel_id}|${m.from_agent}`)
-    if (p && !busy(p)) add(p, 'reply', null, k => k.replies.push(m.id))
+    if (p && !busy(p)) add(p, 'reply', m.from_chat ?? null, k => k.replies.push(m.id))  // in the conversation it wrote from
   }
   for (const p of presence.data ?? []) {
     const overdue = p.state === 'sleep' && p.next_run_at && now - Date.parse(p.next_run_at) > SILENT
