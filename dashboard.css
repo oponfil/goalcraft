@@ -559,15 +559,19 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 /* The plans' limits, folded under the spending list. */
 #pop details.limits { margin-top: 12px; border-top: 2px solid var(--border); padding-top: 8px; font-size: 13px; }
 #pop details.limits summary { cursor: pointer; color: var(--text); }
-#pop details.limits ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(40px, 1fr) auto auto; gap: 6px 10px; align-items: center; }
+#pop details.limits ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) 14px minmax(60px, 1.4fr) auto auto; gap: 10px 10px; align-items: center; }
+#pop details.limits:not(.scripts) ul { font-size: 14px; }
 #pop details.limits li { display: contents; }  /* every row on the list's own columns, so the bars line up */
 #pop details.limits .who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #pop details.limits .who svg { flex: none; }
-#pop details.limits .per { color: var(--muted); }
-#pop details.limits .bar { height: 6px; background: #3A322B; }
+#pop details.limits .bar { position: relative; height: 10px; background: #3A322B; }
 #pop details.limits .bar i { display: block; height: 100%; }
+/* The forecast to the reset: lighter, from what is used to where it will be, a tick there; its mark before the bar. */
+#pop details.limits .bar i.fc { position: absolute; top: 0; opacity: 0.35; }
+#pop details.limits .bar i.fc-at { position: absolute; top: -2px; width: 2px; height: calc(100% + 4px); margin-left: -1px; background: var(--text); }
+#pop details.limits .fc-icon { display: inline-flex; cursor: help; }
 #pop details.limits .bar.split { display: flex; gap: 2px; background: none; }  /* Antigravity: a part per quota, its percent on hover */
-#pop details.limits .bar.split > span { flex: 1; height: 100%; background: #3A322B; cursor: help; }
+#pop details.limits .bar.split > span { position: relative; flex: 1; height: 100%; background: #3A322B; cursor: help; }
 #pop details.limits b { font-weight: 600; text-align: right; min-width: 44px; }
 #pop details.scripts ul { grid-template-columns: minmax(120px, 1fr) auto auto auto; }
 #pop details.scripts .stopped { color: var(--muted); white-space: nowrap; cursor: help; }  /* stopped from the board: not a problem */

@@ -1,8 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=3f86b9f7';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=3f86b9f7';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=3f86b9f7';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=f616ae07';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=f616ae07';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=f616ae07';
+import { cronCount } from './cron.js?v=f616ae07';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -517,7 +518,50 @@ export function mountDashboard(funnels, opts = {}) {
       const from = since(l), mine = spent.filter(r => r.quota === l.key && r.at >= from.getTime() && r.cost != null);
       return mine.length ? t('spend.limitCost', fmtCost(mine.reduce((n, r) => n + r.cost, 0)), resetFmt.format(from)) : '';
     };
-    const row = (logo, name, l, bar) => `<li><span class="who">${logo}${esc(name)} <span class="per">${esc(t(l.days > 7 ? 'spend.perMonth' : 'spend.perWeek'))}</span></span>
+    // Where each limit will be at its next reset if the agents go on as they do: what each role spent of
+    // it per run over the last week, times the role's runs until that reset (by its schedule; at its last
+    // week's pace when it has none; none while it is paused). 75-95% is about right; over 95% it runs
+    // short (it runs out about when the line reaches 100%); under 75% some is left unused, so the agents
+    // could run more often.
+    const now = Date.now(), WEEK = 7 * 864e5, roles = new Map();
+    for (const r of spent) {
+      if (r.at < now - WEEK) continue;
+      const k = `${r.funnel}|${r.agent}`, x = roles.get(k) ?? { runs: 0, q: new Map() };
+      x.runs++;
+      if (r.limit != null) x.q.set(r.quota, (x.q.get(r.quota) ?? 0) + r.limit);
+      roles.set(k, x);
+    }
+    const agents = new Map(scene.funnels.flatMap(f => [...(f.workers ?? []), f.supervisor].filter(Boolean).map(a => [`${f.id ?? f.title}|${a.agent}`, a])));
+    const counts = new Map();
+    const runsUntil = (k, to) => {
+      const a = agents.get(k), l = a?.launch;
+      if (l?.schedule && l.schedule_on) {
+        const key = `${l.schedule}|${l.time_zone}|${to}`;
+        if (!counts.has(key)) counts.set(key, cronCount(l.schedule, l.time_zone ?? 'Asia/Ho_Chi_Minh', now, to));
+        return counts.get(key);
+      }
+      return !a || a.state === 'pause' ? 0 : roles.get(k).runs * (to - now) / WEEK;
+    };
+    const forecast = l => {
+      if (!l.resets) return null;
+      const to = nextReset(l).getTime();
+      let add = 0;
+      for (const [k, x] of roles) { const per = x.q.get(l.key); if (per) add += runsUntil(k, to) * per / x.runs; }
+      const at = used(l) + add;
+      return { at, to, level: at > 95 ? 'over' : at < 75 ? 'under' : 'ok', out: at > 100 ? now + (100 - used(l)) / add * (to - now) : null };
+    };
+    const fcTip = f => !f ? '' : f.level === 'over' ? (f.out ? t('spend.fcOver', `${Math.round(f.at)}%`, resetFmt.format(new Date(f.out))) : t('spend.fcTight', `${Math.round(f.at)}%`))
+      : t(f.level === 'ok' ? 'spend.fcOk' : 'spend.fcUnder', `${Math.round(f.at)}%`);
+    const FC_COLOR = { ok: '#9FE870', over: '#FF5A4E', under: '#6FB7FF' };
+    // The forecast on the bar: from what is used to where it will be, lighter, with a tick there.
+    const fcBar = (l, f) => !f ? '' : `<i class="fc" style="left:${used(l)}%;width:${Math.max(0, Math.min(100, f.at) - used(l))}%;background:${FC_COLOR[f.level]}"></i>${f.at <= 100 ? `<i class="fc-at" style="left:${f.at}%"></i>` : ''}`;
+    const FC_ICONS = {
+      ok: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" d="M3 8.5l3.2 3L13 4.5"/></svg>',
+      over: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 1.5l7 13H1z"/><path fill="#1B1714" d="M7.1 6h1.8v4.2H7.1zM7.1 11.3h1.8v1.6H7.1z"/></svg>',
+      under: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" d="M8 13.5V3M3.5 7.5L8 3l4.5 4.5"/></svg>',
+    };
+    const fcIcon = (f, tip) => f ? `<span class="fc-icon" style="color:${FC_COLOR[f.level]}" data-tip="${esc(tip)}">${FC_ICONS[f.level]}</span>` : '<span></span>';
+    const row = (logo, name, l, bar, f, tip) => `<li><span class="who">${logo}${esc(name)}</span>${fcIcon(f, tip)}
         ${bar}<b>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span></li>`;
     const sorted = list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
     // Antigravity's quotas (Gemini, Claude/GPT) share one line: its bar split into one
@@ -525,13 +569,16 @@ export function mountDashboard(funnels, opts = {}) {
     const ag = sorted.filter(l => l.key.startsWith('antigravity:'));
     const agRow = () => {
       const top = ag.reduce((m, l) => used(l) > used(m) ? l : m);
-      const parts = ag.map(l => `<span data-tip="${esc([`${LIMIT_NAMES[l.key] ?? l.key}: ${fmtPercent(used(l))}${when(l) ? ', ' + when(l) : ''}`, costTip(l)].filter(Boolean).join('\n'))}"><i style="width:${used(l)}%;background:${color(used(l))}"></i></span>`).join('');
-      return row(ANTIGRAVITY_LOGO, 'Antigravity', top, `<span class="bar split">${parts}</span>`);
+      const fcs = ag.map(forecast);
+      const parts = ag.map((l, i) => `<span data-tip="${esc([`${LIMIT_NAMES[l.key] ?? l.key}: ${fmtPercent(used(l))}${when(l) ? ', ' + when(l) : ''}`, fcTip(fcs[i]), costTip(l)].filter(Boolean).join('\n'))}"><i style="width:${used(l)}%;background:${color(used(l))}"></i>${fcBar(l, fcs[i])}</span>`).join('');
+      // Its mark: short if one quota runs short, all right if one is, else room to spare.
+      const known = fcs.filter(Boolean), f = known.find(x => x.level === 'over') ?? known.find(x => x.level === 'ok') ?? known[0];
+      return row(ANTIGRAVITY_LOGO, 'Antigravity', top, `<span class="bar split">${parts}</span>`, f, ag.map((l, i) => fcs[i] && `${LIMIT_NAMES[l.key] ?? l.key}: ${fcTip(fcs[i])}`).filter(Boolean).join('\n'));
     };
     const rows = sorted.map(l => {
       if (l.key.startsWith('antigravity:')) return l === ag[0] ? agRow() : '';
-      const tip = costTip(l);
-      return row(LIMIT_LOGOS[l.key] ?? '', LIMIT_NAMES[l.key] ?? l.key, l, `<span class="bar"${tip ? ` data-tip="${esc(tip)}"` : ''}><i style="width:${used(l)}%;background:${color(used(l))}"></i></span>`);
+      const f = forecast(l), tip = [fcTip(f), costTip(l)].filter(Boolean).join('\n');
+      return row(LIMIT_LOGOS[l.key] ?? '', LIMIT_NAMES[l.key] ?? l.key, l, `<span class="bar"${tip ? ` data-tip="${esc(tip)}"` : ''}><i style="width:${used(l)}%;background:${color(used(l))}"></i>${fcBar(l, f)}</span>`, f, fcTip(f));
     }).join('');
     return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary><ul>${rows}</ul></details>`;
   }

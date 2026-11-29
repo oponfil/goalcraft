@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=3f86b9f7';
-import vi from './lang/vi.js?v=3f86b9f7';
-import ja from './lang/ja.js?v=3f86b9f7';
-import pt from './lang/pt.js?v=3f86b9f7';
-import tr from './lang/tr.js?v=3f86b9f7';
-import ko from './lang/ko.js?v=3f86b9f7';
+import es from './lang/es.js?v=f616ae07';
+import vi from './lang/vi.js?v=f616ae07';
+import ja from './lang/ja.js?v=f616ae07';
+import pt from './lang/pt.js?v=f616ae07';
+import tr from './lang/tr.js?v=f616ae07';
+import ko from './lang/ko.js?v=f616ae07';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -383,8 +383,10 @@ const STRINGS = {
   'spend.pick': L('Show this funnel only', 'Показать только эту воронку', '只看这个漏斗', 'แสดงเฉพาะกรวยนี้'),
   'spend.runs': L((n) => `${n} run${n === 1 ? '' : 's'}`, (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'запуск' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'запуска' : 'запусков'}`, (n) => `${n} 次运行`, (n) => `${n} ครั้ง`),
   'spend.limits': L('Limits', 'Лимиты', '额度', 'โควตา'),
-  'spend.perWeek': L('per week', 'в неделю', '每周', 'ต่อสัปดาห์'),
-  'spend.perMonth': L('per month', 'в месяц', '每月', 'ต่อเดือน'),
+  'spend.fcOk': L(p => `By the reset ≈ ${p}: enough`, p => `К сбросу ≈ ${p}: хватает`),
+  'spend.fcTight': L(p => `By the reset ≈ ${p}: tight, may run short`, p => `К сбросу ≈ ${p}: впритык, может не хватить`),
+  'spend.fcOver': L((p, at) => `By the reset ≈ ${p}: runs out about ${at}`, (p, at) => `К сбросу ≈ ${p}: кончится примерно ${at}`),
+  'spend.fcUnder': L(p => `By the reset ≈ ${p}: some left unused, the agents can run more often`, p => `К сбросу ≈ ${p}: останется запас, агентов можно запускать чаще`),
   'spend.limitCost': L((c, d) => `Goalcraft's agents since ${d}:\n${c} at API prices`, (c, d) => `Агенты Goalcraft с ${d}:\n${c} по ценам API`, (c, d) => `Goalcraft 智能体自 ${d} 起：\n按 API 价格 ${c}`, (c, d) => `เอเจนต์ Goalcraft ตั้งแต่ ${d}:\n${c} ตามราคา API`),
   'spend.resetsAt': L((d) => `resets ${d}`, (d) => `сброс ${d}`, (d) => `${d} 重置`, (d) => `รีเซ็ต ${d}`),
   'spend.none': L('No spending yet: it comes from the wake script on your computer, which reads it from your agents\' apps.', 'Расхода пока нет: его присылает скрипт пробуждения на вашем компьютере, читая его из приложений агентов.', '还没有消耗记录：它来自你电脑上的唤醒脚本，从智能体的应用中读取。', 'ยังไม่มีค่าใช้จ่าย: สคริปต์ปลุกบนคอมพิวเตอร์ของคุณจะส่งมา โดยอ่านจากแอปของเอเจนต์'),
