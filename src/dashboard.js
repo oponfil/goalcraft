@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=68700a80';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=68700a80';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=68700a80';
-import { cronCount, cronTimes } from './cron.js?v=68700a80';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=aa3a9092';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=aa3a9092';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=aa3a9092';
+import { cronCount, cronTimes } from './cron.js?v=aa3a9092';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -398,8 +398,10 @@ export function mountDashboard(funnels, opts = {}) {
 
   // A stage's history: bars of how much it grew each hour, day or week (the person's flow unit) over
   // a period they pick, with the period's total and average; hovering a bar shows its time.
-  const PERIODS = { h: [24, 72, 168, 0], d: [7, 30, 90, 0], w: [8, 26, 52, 0] };
-  const periodLabel = (u, p) => !p ? t('hist.all') : u === 'h' ? t('hist.days', p / 24) : u === 'w' ? t('hist.weeks', p) : t('hist.days', p);
+  // By the hour 1, 3 and 7 days; by the day 7 and 30 days; by the week a year; and all of it. A period
+  // shows only when there is more history than it holds.
+  const PERIODS = { h: [24, 72, 168, 0], d: [7, 30, 0], w: [52, 0] };
+  const periodLabel = (u, p) => !p ? t('hist.all') : u === 'h' ? t('hist.days', p / 24) : u === 'w' ? t('hist.year') : t('hist.days', p);
   // Where a bar starts: the hour, the day (local midnight) or the week (Monday) a moment falls in,
   // and the start of the next one.
   const barStart = (u, ms) => {

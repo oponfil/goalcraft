@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=68700a80';
-import vi from './lang/vi.js?v=68700a80';
-import ja from './lang/ja.js?v=68700a80';
-import pt from './lang/pt.js?v=68700a80';
-import tr from './lang/tr.js?v=68700a80';
-import ko from './lang/ko.js?v=68700a80';
+import es from './lang/es.js?v=aa3a9092';
+import vi from './lang/vi.js?v=aa3a9092';
+import ja from './lang/ja.js?v=aa3a9092';
+import pt from './lang/pt.js?v=aa3a9092';
+import tr from './lang/tr.js?v=aa3a9092';
+import ko from './lang/ko.js?v=aa3a9092';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -371,6 +371,7 @@ const STRINGS = {
   'hist.days': L((n) => `${n} day${n === 1 ? '' : 's'}`, (n) => `${n} дн.`, (n) => `${n} 天`, (n) => `${n} วัน`),
   'hist.all': L('All', 'Всё', '全部', 'ทั้งหมด'),
   'hist.total': L((n, a, per) => `In this period: +${n} · +${a} ${per} on average`, (n, a, per) => `За период: +${n} · в среднем +${a} ${per}`, (n, a, per) => `此期间：+${n} · 平均${per} +${a}`, (n, a, per) => `ช่วงนี้: +${n} · เฉลี่ย +${a} ${per}`),
+  'hist.year': L('1 year', '1 год', '1 年', '1 ปี'),
   'hist.weeks': L((n) => `${n} weeks`, (n) => `${n} нед.`, (n) => `${n} 周`, (n) => `${n} สัปดาห์`),
   'spend.button': L('Spending', 'Расход', '消耗', 'ค่าใช้จ่าย'),
   'spend.title': L('Agents\' spending', 'Расход агентов', '智能体消耗', 'ค่าใช้จ่ายของเอเจนต์'),
