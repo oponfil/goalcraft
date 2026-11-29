@@ -568,6 +568,10 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 /* The forecast to the reset: lighter, from what is used to where it will be; its mark before the bar. */
 #pop details.limits .bar i.fc { position: absolute; top: 0; opacity: 0.35; }
 #pop details.limits .fc-icon { display: inline-flex; cursor: help; }
+#pop details.limits details.limits-plan { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
+#pop details.limits details.limits-plan ul { grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1.3fr); font-size: 13px; }
+#pop details.limits details.limits-plan .n { color: var(--muted); white-space: nowrap; text-align: right; }
+#pop details.limits details.limits-plan .shares { color: var(--muted); font-size: 12px; }
 #pop details.limits .limits-lost { margin: 10px 0 0; color: #FF5A4E; font-size: 13px; cursor: help; }
 #pop details.limits .bar.split { display: flex; gap: 2px; background: none; }  /* Antigravity: a part per quota, its percent on hover */
 #pop details.limits .bar.split > span { position: relative; flex: 1; height: 100%; background: #3A322B; cursor: help; }
