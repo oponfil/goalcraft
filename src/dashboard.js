@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=97eafc68';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=97eafc68';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=97eafc68';
-import { cronCount } from './cron.js?v=97eafc68';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=d0e03b03';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=d0e03b03';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=d0e03b03';
+import { cronCount } from './cron.js?v=d0e03b03';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -908,8 +908,8 @@ export function mountDashboard(funnels, opts = {}) {
     const run = a.chatRun, app = run?.app ? (APP_NAMES[run.app] ?? run.app) : (info.product || (known ? info.name : ''));
     const model = modelName(run?.model);
     const how = [model && model.startsWith(app) ? '' : app, model, run?.effort].filter(Boolean).join(' · ');
-    return how ? `${name}
-${how}` : name;
+    // And what it costs, as in its card: "$4.60 per run, $750 a week".
+    return [name, how, costLine(a.usage)].filter(Boolean).join('\n');
   }
   // The service a list or notes link leads to, by its address; any other site by its own name.
   function sheetPlace(url) {
@@ -1484,6 +1484,7 @@ ${how}` : name;
   // by kind on hover. No share of a plan's limit: a role may work on several apps, each with its own.
   // The week's spending, and what a run cost on average (the runs with a price, so a run whose model has
   // none doesn't pull it down), to the cent, on one line: "$10.53 per run, $337 a week".
+  const costLine = u => (u?.cost != null && u.priced ? t('board.perRunWeek', '$' + money[1].format(u.cost / u.priced), fmtCost(u.cost)) : '');
   const weekLine = u => {
     if (!u || !counted(u)) return '';
     const per = u.cost != null && u.priced ? u.cost / u.priced : null;
