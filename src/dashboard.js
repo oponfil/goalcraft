@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=6e5aea05';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=6e5aea05';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=6e5aea05';
-import { cronCount } from './cron.js?v=6e5aea05';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=97eafc68';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=97eafc68';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=97eafc68';
+import { cronCount } from './cron.js?v=97eafc68';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -681,16 +681,25 @@ export function mountDashboard(funnels, opts = {}) {
     scriptsAt = Date.now();
     opts.wakeScripts().then(markScripts, () => {});
   };
+  // The spending as last read (a year of runs, a few seconds to load): the card shows it at once and
+  // reads it again behind, redrawn only if something changed. Read once in the background after the
+  // board loads too, so even its first opening doesn't wait.
+  let spendCache = null, spendLoading = null;
+  const loadSpend = () => (spendLoading ??= Promise.all([opts.spending(Date.now() - 366 * 864e5), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null])
+    .then(([rows, scripts]) => { markScripts(scripts); return (spendCache = { rows, scripts, sig: `${rows.length}|${rows.at(-1)?.at}|${rows.reduce((n, r) => n + (r.cost ?? 0), 0)}|${JSON.stringify(scripts)}` }); })
+    .finally(() => { spendLoading = null; }));
+  if (opts.spending) setTimeout(() => loadSpend().catch(() => {}), 3000);
   async function showSpend(e) {
     showPop(e, `<div class="pop-title">${esc(t('spend.title'))}</div><div class="hist-body"><div class="pop-loading" role="status" aria-label="${esc(t('board.loading'))}"></div></div>`);
     pop.classList.add('wide');
     const body = pop.querySelector('.hist-body');
-    let rows, scripts;
-    try {
-      [rows, scripts] = await Promise.all([opts.spending(Date.now() - 366 * 864e5), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null]);
-      markScripts(scripts);
-    } catch { body.innerHTML = `<p class="pop-note">${esc(t('hist.failed'))}</p>`; return; }
-    if (!body.isConnected) return;
+    const shown = spendCache;
+    if (shown) spendBody(body, shown.rows, shown.scripts);
+    let fresh;
+    try { fresh = await loadSpend(); } catch { if (!shown && body.isConnected) body.innerHTML = `<p class="pop-note">${esc(t('hist.failed'))}</p>`; return; }
+    if (body.isConnected && fresh.sig !== shown?.sig) spendBody(body, fresh.rows, fresh.scripts);
+  }
+  function spendBody(body, rows, scripts) {
     if (!rows.length) { body.innerHTML = `<p class="pop-note">${esc(t('spend.none'))}</p>${scriptsBlock(scripts)}`; return; }
     // A run's funnel by its id (live) or title (demo); its name as on the board.
     const funnelOf = new Map(scene.funnels.map(f => [f.id ?? f.title, f]));
@@ -800,7 +809,9 @@ export function mountDashboard(funnels, opts = {}) {
     };
     prepare();
     draw();
-    const onUnit = () => { if (!body.isConnected) return window.removeEventListener('goalcraft-flow', onUnit); prepare(); draw(); };
+    // Drawn again with newer data: the listener of the drawing before goes.
+    if (body.onUnit) window.removeEventListener('goalcraft-flow', body.onUnit);
+    const onUnit = body.onUnit = () => { if (!body.isConnected) return window.removeEventListener('goalcraft-flow', onUnit); prepare(); draw(); };
     window.addEventListener('goalcraft-flow', onUnit);
   }
 
