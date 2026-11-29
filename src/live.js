@@ -1,5 +1,5 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=68d89d74';
+import { supabase } from './auth.js?v=3f86b9f7';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -175,6 +175,7 @@ function dayUsage(rows) {
   if (!rows.length) return null;
   return {
     runs: rows.length,
+    priced: rows.filter(r => r.cost_usd != null).length,  // the runs the cost is of (for its average)
     ...kinds(rows),
     // What the runs with a known price cost; a run whose model has no price doesn't hide the rest.
     cost: rows.some(r => r.cost_usd != null) ? rows.reduce((n, r) => n + Number(r.cost_usd ?? 0), 0) : null,

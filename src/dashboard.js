@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=68d89d74';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=68d89d74';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=68d89d74';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=3f86b9f7';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=3f86b9f7';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=3f86b9f7';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -901,6 +901,7 @@ ${how}` : name;
     for (const k of ['tokens', 'input_tokens', 'cache_read_tokens', 'cache_write_tokens', 'output_tokens', 'cost', 'limit_used'])
       out[k] = list.some(x => x[k] != null) ? list.reduce((n, x) => n + (x[k] ?? 0), 0) : null;
     out.limit = list[0].limit ?? null; out.limitDays = list[0].limitDays ?? null;
+    out.runs = list.length; out.priced = list.filter(x => x.cost != null).length;
     return out;
   };
   // The hover text for a cost: the tokens behind it by kind, the total, and how much of the plan's
@@ -1413,11 +1414,14 @@ ${how}` : name;
   const chatIcon = (a, url, run, pc) => (url ? runApp(a, { chat_url: url, launch: { computer: run?.computer ?? null } }, run?.app, run?.model, run?.effort, run?.computer ? null : pc) : '');
   // The last week's spending, in dollars at API prices (tokens when no price is known), with the tokens
   // by kind on hover. No share of a plan's limit: a role may work on several apps, each with its own.
+  // The week's spending, and what a run cost on average (the runs with a price, so a run whose model has
+  // none doesn't pull it down), to the cent, under it: "Spent in 7 days: $337" / "$10.53 per run".
   const weekLine = u => {
     if (!u || !counted(u)) return '';
-    const tip = [u.cost != null && t('board.usageCost', fmtCost(u.cost)), usageTip(u, null)].filter(Boolean).join('\n');
+    const per = u.cost != null && u.priced ? u.cost / u.priced : null;
+    const tip = [u.cost != null && t('board.usageCost', fmtCost(u.cost)), u.runs && t('spend.runs', u.runs), usageTip(u, null)].filter(Boolean).join('\n');
     const what = u.cost != null ? fmtCost(u.cost) : t('board.tokens', fmtTokens(u.tokens));
-    return `<span class="usage" data-tip="${esc(tip)}">${esc(t('board.usageDay', ''))}<span class="week-cost">${esc(what)}</span></span>`;
+    return `<span class="usage" data-tip="${esc(tip)}">${esc(t('board.usageDay', ''))}<span class="week-cost">${esc(what)}</span>${per != null ? `<span class="per-run">${esc(t('board.perRun', '$' + money[1].format(per)))}</span>` : ''}</span>`;
   };
   // A week of the demo's runs added up, when the agent has no count from the wake script.
   const weekOf = rows => {
