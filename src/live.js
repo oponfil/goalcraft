@@ -1,6 +1,6 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=83f8bebb';
-import { cronNext } from './cron.js?v=83f8bebb';
+import { supabase } from './auth.js?v=ccc0eafd';
+import { cronNext } from './cron.js?v=ccc0eafd';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -11,9 +11,10 @@ const WINDOW_DAYS = 7;
 // and came back (9 → 8 → 9) adds nothing again. Until there are two reports to compare it is 0: "+0".
 // Every row of a query, page by page: the database gives at most 1000 rows at a time, and the count
 // reports run to thousands a week. query() builds the query afresh for each page.
-// After a full first page, four at a time: a year of spending is five pages and more, and one after
-// another from far away (Japan, say) they took a long while each.
-async function all(query, page = 1000, wave = 4) {
+// After a full first page, ten at a time: a year of spending is five pages and more, and one after
+// another from far away (Japan, say) they took a long while each. Not more at once: each page is a
+// connection of the database's small pool, which the wake scripts and the agents use too.
+async function all(query, page = 1000, wave = 10) {
   const rows = [];
   for (let from = 0, n = 1; ; from += page * n, n = wave) {
     const got = await Promise.all(Array.from({ length: n }, (_, i) => query().range(from + i * page, from + (i + 1) * page - 1)));

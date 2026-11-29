@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=83f8bebb';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=83f8bebb';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=83f8bebb';
-import { cronCount, cronTimes } from './cron.js?v=83f8bebb';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=ccc0eafd';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=ccc0eafd';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=ccc0eafd';
+import { cronCount, cronTimes } from './cron.js?v=ccc0eafd';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -733,29 +733,39 @@ export function mountDashboard(funnels, opts = {}) {
     scriptsAt = Date.now();
     opts.wakeScripts().then(markScripts, () => {});
   };
-  // The spending as last read (a year of runs, a few seconds to load): the card shows it at once and
-  // reads it again behind, redrawn only if something changed. Read once in the background after the
-  // board loads too, so even its first opening doesn't wait.
-  // A read that hangs (a request the network dropped, the computer asleep) is given up after 20 seconds,
-  // so the next opening reads again instead of waiting on it for good.
-  let spendCache = null, spendLoading = null, launchCounts = null;
+  // The spending as last read: the last 31 days (enough for 7 and 30 days, and the limits' forecast)
+  // unless a longer period is picked, then the year. The card shows what was read at once and reads it
+  // again behind, redrawn only if something changed; the 31 days are read once in the background after
+  // the board loads too, so even its first opening doesn't wait. A read that hangs (a request the network
+  // dropped, the computer asleep) is given up after 20 seconds, so the next opening reads again.
+  const RECENT = 31 * 864e5, UNIT_MS = { h: 3600e3, d: 864e5, w: 7 * 864e5 };
+  const spendCache = { recent: null, full: null }, spendLoading = {};
+  let launchCounts = null;
   const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
-  const loadSpend = () => (spendLoading ??= timeout(Promise.all([opts.spending(Date.now() - 366 * 864e5), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null,
-    opts.launchCounts ? opts.launchCounts().catch(() => null) : null]), 20000)
-    .then(([rows, scripts, counts]) => { markScripts(scripts); launchCounts = counts ?? launchCounts; return (spendCache = { rows, scripts, sig: `${rows.length}|${rows.at(-1)?.at}|${rows.reduce((n, r) => n + (r.cost ?? 0), 0)}|${JSON.stringify(scripts)}|${JSON.stringify([...(counts ?? [])])}` }); })
-    .finally(() => { spendLoading = null; }));
+  const loadSpend = (full = false) => {
+    const k = full ? 'full' : 'recent';
+    return (spendLoading[k] ??= timeout(Promise.all([opts.spending(Date.now() - (full ? 366 * 864e5 : RECENT)), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null,
+      opts.launchCounts ? opts.launchCounts().catch(() => null) : null]), full ? 60000 : 20000)
+      .then(([rows, scripts, counts]) => {
+        markScripts(scripts);
+        launchCounts = counts ?? launchCounts;
+        return (spendCache[k] = { rows, scripts, full, sig: `${rows.length}|${rows.at(-1)?.at}|${rows.reduce((n, r) => n + (r.cost ?? 0), 0)}|${JSON.stringify(scripts)}|${JSON.stringify([...(counts ?? [])])}` });
+      })
+      .finally(() => { spendLoading[k] = null; }));
+  };
   if (opts.spending) setTimeout(() => loadSpend().catch(() => {}), 3000);
   async function showSpend(e) {
     showPop(e, `<div class="pop-title">${esc(t('spend.title'))}</div><div class="hist-body"><div class="pop-loading" role="status" aria-label="${esc(t('board.loading'))}"></div></div>`);
     pop.classList.add('wide');
     const body = pop.querySelector('.hist-body');
-    const shown = spendCache;
-    if (shown) spendBody(body, shown.rows, shown.scripts);
+    // The year once it was read for a longer period, else the 31 days.
+    const shown = spendCache.full ?? spendCache.recent;
+    if (shown) spendBody(body, shown.rows, shown.scripts, shown.full);
     let fresh;
-    try { fresh = await loadSpend(); } catch { if (!shown && body.isConnected) body.innerHTML = `<p class="pop-note">${esc(t('hist.failed'))}</p>`; return; }
-    if (body.isConnected && fresh.sig !== shown?.sig) spendBody(body, fresh.rows, fresh.scripts);
+    try { fresh = await loadSpend(!!shown?.full); } catch { if (!shown && body.isConnected) body.innerHTML = `<p class="pop-note">${esc(t('hist.failed'))}</p>`; return; }
+    if (body.isConnected && fresh.sig !== shown?.sig) spendBody(body, fresh.rows, fresh.scripts, fresh.full);
   }
-  function spendBody(body, rows, scripts) {
+  function spendBody(body, rows, scripts, full) {
     if (!rows.length) { body.innerHTML = `<p class="pop-note">${esc(t('spend.none'))}</p>${scriptsBlock(scripts)}`; return; }
     // A run's funnel by its id (live) or title (demo); its name as on the board.
     const funnelOf = new Map(scene.funnels.map(f => [f.id ?? f.title, f]));
@@ -775,7 +785,15 @@ export function mountDashboard(funnels, opts = {}) {
       try { const p = localStorage.getItem(periodKey(u)); if (p !== null && PERIODS[u].includes(Number(p))) period = Number(p); } catch {}
     };
     const draw = () => {
-      const periods = PERIODS[u].filter(p => !p || all.length > p), shown = periods.includes(period) ? period : 0;
+      // With only the 31 days read, every period is offered; one longer reads the year first, the
+      // chart waiting on a spinner meanwhile.
+      const periods = full ? PERIODS[u].filter(p => !p || all.length > p) : PERIODS[u], shown = periods.includes(period) ? period : 0;
+      if (!full && (!shown || shown * UNIT_MS[u] > RECENT - 864e5)) {
+        body.innerHTML = `<div class="pop-loading" role="status" aria-label="${esc(t('board.loading'))}"></div>`;
+        loadSpend(true).then(c => { if (body.isConnected) spendBody(body, c.rows, c.scripts, true); })
+          .catch(() => { if (body.isConnected) body.innerHTML = `<p class="pop-note">${esc(t('hist.failed'))}</p>`; });
+        return;
+      }
       const bars = shown ? all.slice(-shown) : all, n = bars.length, from = bars[0].getTime();
       // By funnel, by agent, or by service (Claude, ChatGPT, Gemini…: the agents' brands added up).
       const splits = spendState.funnel ? ['agent', 'vendor'] : ['funnel', 'agent', 'vendor'];
