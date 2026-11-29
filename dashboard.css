@@ -568,7 +568,7 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 /* The forecast to the reset: lighter, from what is used to where it will be; its mark before the bar. */
 #pop details.limits .bar i.fc { position: absolute; top: 0; opacity: 0.35; }
 #pop details.limits .fc-icon { display: inline-flex; cursor: help; }
-#pop details.limits details.limits-plan { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
+#pop details.limits details.limits-plan { margin-top: 10px; }
 #pop details.limits details.limits-plan ul { grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1.2fr); font-size: 13px; }
 #pop details.limits details.limits-plan .pct { white-space: nowrap; }
 /* The column titles: a click sorts by it (the one sorted by underlined). */
