@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=53374d12';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=53374d12';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=53374d12';
-import { cronCount, cronTimes } from './cron.js?v=53374d12';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=9286f071';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=9286f071';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=9286f071';
+import { cronCount, cronTimes } from './cron.js?v=9286f071';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -539,8 +539,8 @@ export function mountDashboard(funnels, opts = {}) {
     const now = Date.now(), WEEK = 7 * 864e5, HOUR = 3600e3, roles = new Map();
     for (const r of spent) {
       if (r.at < now - WEEK) continue;
-      const k = `${r.funnel}|${r.agent}`, x = roles.get(k) ?? { runs: 0, q: new Map() };
-      x.runs++;
+      const k = `${r.funnel}|${r.agent}`, x = roles.get(k) ?? { runs: 0, usd: 0, q: new Map() };
+      x.runs++; x.usd += r.cost ?? 0;
       if (r.limit != null) { const y = x.q.get(r.quota) ?? { pct: 0, n: 0 }; y.pct += r.limit; y.n++; x.q.set(r.quota, y); }
       roles.set(k, x);
     }
@@ -561,9 +561,9 @@ export function mountDashboard(funnels, opts = {}) {
     };
     const quotaKey = ex => (ex.app === 'antigravity' ? `antigravity:${/^(gemini|orchestrator)/i.test(ex.model || '') ? 'gemini' : 'claude-gpt'}` : ex.app);
     // Each limit as it goes: used now, its next reset; at it, where it got to and when it passed 100%.
-    const sim = new Map(list.filter(l => l.resets).map(l => [l.key, { used: used(l), reset: nextReset(l).getTime(), days: l.days, at: null, out: null }]));
+    const sim = new Map(list.filter(l => l.resets).map(l => [l.key, { used: used(l), reset: nextReset(l).getTime(), first: nextReset(l).getTime(), days: l.days, at: null, out: null }]));
     const until = Math.min(now + 35 * 864e5, Math.max(now, ...[...sim.values()].map(q => q.reset)));
-    const runs = [], done = new Set();
+    const runs = [], done = new Set(), missed = new Map();
     for (const f of scene.funnels) for (const a of [...(f.workers ?? []), f.supervisor].filter(Boolean)) {
       const k = `${f.id ?? f.title}|${a.agent}`, l = a.launch, x = roles.get(k);
       if (done.has(k)) continue;  // one agent in two places on the board is one role
@@ -577,7 +577,8 @@ export function mountDashboard(funnels, opts = {}) {
       const c = launchCounts?.get(k);
       const extra = (c ? c.other : scheduled ? Math.max(0, (x?.runs ?? 0) - cronCount(l.schedule, tz, now - WEEK, now)) : x?.runs ?? 0) / WEEK;
       if (extra > 0) for (let t = now + 0.5 / extra; t <= until; t += 1 / extra) times.push(t);
-      for (const t of times) runs.push({ t, k, l, exs });
+      const name = `${f.title} · ${a.agent}`;
+      for (const t of times) runs.push({ t, k, l, exs, name });
     }
     runs.sort((a, b) => a.t - b.t);
     // Each run's role's next one (how far evenly looks ahead).
@@ -601,7 +602,16 @@ export function mountDashboard(funnels, opts = {}) {
       }
       const limit = Number(l.quota_limit ?? 95), q = ex => sim.get(quotaKey(ex));
       const ok = exs.filter(ex => (q(ex)?.used ?? 0) < limit);
-      if (!ok.length) continue;  // every quota at its limit: the start waits
+      // Every quota of the role at its limit: the start waits (a run on the schedule doesn't happen; an
+      // answer, until a quota resets). Counted until the first of those quotas resets (the next weeks are
+      // theirs), with what it would cost: the role's run in $ last week.
+      if (!ok.length) {
+        if (t >= Math.min(...exs.map(ex => q(ex)?.first ?? Infinity))) continue;
+        const m = missed.get(k) ?? { name: runs[i].name, n: 0, usd: 0 }, x = roles.get(k);
+        m.n++; m.usd += x ? x.usd / (launchCounts?.get(k)?.all || x.runs) : 0;
+        missed.set(k, m);
+        continue;
+      }
       let ex = ok[0];
       if (l.mode === 'even') {
         const horizon = (runs[i].next ?? t + 24 * HOUR) - t;
@@ -647,7 +657,11 @@ export function mountDashboard(funnels, opts = {}) {
       const f = forecast(l), tip = [fcTip(f), costTip(l)].filter(Boolean).join('\n');
       return row(LIMIT_LOGOS[l.key] ?? '', LIMIT_NAMES[l.key] ?? l.key, l, `<span class="bar"${tip ? ` data-tip="${esc(tip)}"` : ''}><i style="width:${used(l)}%;background:${color(used(l))}"></i>${fcBar(l, f)}</span>`, f, fcTip(f));
     }).join('');
-    return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary><ul>${rows}</ul></details>`;
+    // The starts that won't happen before the resets, every quota of their roles at its limit: how many and
+    // what they would cost, by role on hover.
+    const lost = [...missed.values()].sort((a, b) => b.usd - a.usd), lostN = lost.reduce((n, m) => n + m.n, 0), lostUsd = lost.reduce((n, m) => n + m.usd, 0);
+    const lostLine = lostN ? `<p class="limits-lost" data-tip="${esc(lost.map(m => `${m.name}: ${t('spend.runs', Math.round(m.n))}, ≈ ${fmtCost(m.usd)}`).join('\n'))}">${esc(t('spend.lost', t('spend.runs', Math.round(lostN)), fmtCost(lostUsd)))}</p>` : '';
+    return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary><ul>${rows}</ul>${lostLine}</details>`;
   }
   // The wake scripts, one per computer, under the spending: only runs on a computer whose script runs
   // are counted, so each shows whether it runs, whether its version is the latest, and whose runs it

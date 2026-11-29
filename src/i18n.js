@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=53374d12';
-import vi from './lang/vi.js?v=53374d12';
-import ja from './lang/ja.js?v=53374d12';
-import pt from './lang/pt.js?v=53374d12';
-import tr from './lang/tr.js?v=53374d12';
-import ko from './lang/ko.js?v=53374d12';
+import es from './lang/es.js?v=9286f071';
+import vi from './lang/vi.js?v=9286f071';
+import ja from './lang/ja.js?v=9286f071';
+import pt from './lang/pt.js?v=9286f071';
+import tr from './lang/tr.js?v=9286f071';
+import ko from './lang/ko.js?v=9286f071';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -385,6 +385,7 @@ const STRINGS = {
   'spend.pick': L('Show this funnel only', 'Показать только эту воронку', '只看这个漏斗', 'แสดงเฉพาะกรวยนี้'),
   'spend.runs': L((n) => `${n} run${n === 1 ? '' : 's'}`, (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'запуск' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'запуска' : 'запусков'}`, (n) => `${n} 次运行`, (n) => `${n} ครั้ง`),
   'spend.limits': L('Limits', 'Лимиты', '额度', 'โควตา'),
+  'spend.lost': L((runs, usd) => `Until the resets ≈ ${runs} won't start (≈ ${usd}): every quota of their roles at its limit`, (runs, usd) => `До сбросов не состоится ≈ ${runs} (≈ ${usd}): у их ролей все квоты на пороге`),
   'spend.fcOk': L(p => `By the reset ≈ ${p}: enough`, p => `К сбросу ≈ ${p}: хватает`),
   'spend.fcTight': L(p => `By the reset ≈ ${p}: tight, may run short`, p => `К сбросу ≈ ${p}: впритык, может не хватить`),
   'spend.fcOver': L((p, at) => `By the reset ≈ ${p}: runs out about ${at}`, (p, at) => `К сбросу ≈ ${p}: кончится примерно ${at}`),
