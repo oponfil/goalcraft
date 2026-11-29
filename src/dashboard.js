@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=260392f0';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=260392f0';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=260392f0';
-import { cronCount, cronTimes } from './cron.js?v=260392f0';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=ce517a4a';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=ce517a4a';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=ce517a4a';
+import { cronCount, cronTimes } from './cron.js?v=ce517a4a';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -400,14 +400,14 @@ export function mountDashboard(funnels, opts = {}) {
   // a period they pick, with the period's total and average; hovering a bar shows its time.
   // By the hour 1, 3 and 7 days; by the day 7 and 30 days and a year; by the week a year and all of it
   // (all of it only by the week: so many hours or days are too many bars). A period shows when there is
-  // more history than it holds; by the hour and the day also the first that holds all of it (42 days:
-  // 7, 30 days and a year, the year showing the 42).
+  // more history than it holds, and so does the first that holds all of it (42 days: 7, 30 days and a
+  // year by the day, a year and all of it by the week, the year showing the 42).
   const PERIODS = { h: [24, 72, 168], d: [7, 30, 365], w: [52, 0] };
   const periodLabel = (u, p) => !p ? t('hist.all') : u === 'h' ? t('hist.days', p / 24) : u === 'w' || p === 365 ? t('hist.year') : t('hist.days', p);
   const periodsFor = (u, span) => {
     const list = PERIODS[u].filter(p => !p || span > p), cover = PERIODS[u].find(p => p && p >= span);
-    if (!PERIODS[u].includes(0) && cover && !list.includes(cover)) list.push(cover);
-    return list.length ? list : [PERIODS[u][0]];
+    if (cover && !list.includes(cover)) list.push(cover);
+    return list.sort((a, b) => (a || Infinity) - (b || Infinity));
   };
   // The period shown: the one picked when it is offered, else all of it, else the longest offered.
   const periodShown = (periods, period) => (periods.includes(period) ? period : periods.includes(0) ? 0 : periods[periods.length - 1]);
