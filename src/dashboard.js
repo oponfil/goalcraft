@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=aa3a9092';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=aa3a9092';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=aa3a9092';
-import { cronCount, cronTimes } from './cron.js?v=aa3a9092';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=260392f0';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=260392f0';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=260392f0';
+import { cronCount, cronTimes } from './cron.js?v=260392f0';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -398,10 +398,19 @@ export function mountDashboard(funnels, opts = {}) {
 
   // A stage's history: bars of how much it grew each hour, day or week (the person's flow unit) over
   // a period they pick, with the period's total and average; hovering a bar shows its time.
-  // By the hour 1, 3 and 7 days; by the day 7 and 30 days; by the week a year; and all of it. A period
-  // shows only when there is more history than it holds.
-  const PERIODS = { h: [24, 72, 168, 0], d: [7, 30, 0], w: [52, 0] };
-  const periodLabel = (u, p) => !p ? t('hist.all') : u === 'h' ? t('hist.days', p / 24) : u === 'w' ? t('hist.year') : t('hist.days', p);
+  // By the hour 1, 3 and 7 days; by the day 7 and 30 days and a year; by the week a year and all of it
+  // (all of it only by the week: so many hours or days are too many bars). A period shows when there is
+  // more history than it holds; by the hour and the day also the first that holds all of it (42 days:
+  // 7, 30 days and a year, the year showing the 42).
+  const PERIODS = { h: [24, 72, 168], d: [7, 30, 365], w: [52, 0] };
+  const periodLabel = (u, p) => !p ? t('hist.all') : u === 'h' ? t('hist.days', p / 24) : u === 'w' || p === 365 ? t('hist.year') : t('hist.days', p);
+  const periodsFor = (u, span) => {
+    const list = PERIODS[u].filter(p => !p || span > p), cover = PERIODS[u].find(p => p && p >= span);
+    if (!PERIODS[u].includes(0) && cover && !list.includes(cover)) list.push(cover);
+    return list.length ? list : [PERIODS[u][0]];
+  };
+  // The period shown: the one picked when it is offered, else all of it, else the longest offered.
+  const periodShown = (periods, period) => (periods.includes(period) ? period : periods.includes(0) ? 0 : periods[periods.length - 1]);
   // Where a bar starts: the hour, the day (local midnight) or the week (Monday) a moment falls in,
   // and the start of the next one.
   const barStart = (u, ms) => {
@@ -432,20 +441,19 @@ export function mountDashboard(funnels, opts = {}) {
     fmt = u === 'h' ? new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
       : new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short' });
     short = new Intl.DateTimeFormat(lang, u === 'h' ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
-    // Every bar from the first report to now. A period shows only when there is more history than
-    // it holds; all of it always shows.
+    // Every bar from the first report to now; the periods offered, as periodsFor says.
     all = [];
     for (let d = barStart(u, data.since ?? Date.now()), end = Date.now(); d <= end; d = nextBar(u, d)) all.push(d);
     sums = new Map(all.map(d => [d.getTime(), 0]));
     for (const [at, n] of data.adds) { const k = barStart(u, at).getTime(); if (sums.has(k)) sums.set(k, sums.get(k) + n); }
-    periods = PERIODS[u].filter(p => !p || all.length > p);
+    periods = periodsFor(u, all.length);
     period = PERIODS[u][1];
     try { const p = localStorage.getItem(periodKey(u)); if (p !== null && PERIODS[u].includes(Number(p))) period = Number(p); } catch {}
     };
     const avgFmt = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
     const draw = () => {
       // The bars of the period, oldest first, up to now; the average is over these bars.
-      const shown = periods.includes(period) ? period : 0;
+      const shown = periodShown(periods, period);
       const bars = shown ? all.slice(-shown) : all, n = bars.length;
       const vals = bars.map(d => sums.get(d.getTime())), sum = vals.reduce((a, b) => a + b, 0);
       // The y axis: round steps (1, 2 or 5 times a power of ten), three or four lines up to the top.
@@ -791,7 +799,7 @@ export function mountDashboard(funnels, opts = {}) {
       // A period shows when there is more history than it holds (with only the 31 days read, by when the
       // first run was); one longer than the 31 days reads the year first, the chart on a spinner meanwhile.
       const span = full || !spendSince ? all.length : Math.ceil((Date.now() - spendSince) / UNIT_MS[u]);
-      const periods = PERIODS[u].filter(p => !p || span > p), shown = periods.includes(period) ? period : 0;
+      const periods = periodsFor(u, span), shown = periodShown(periods, period);
       if (!full && (!shown || shown * UNIT_MS[u] > RECENT - 864e5)) {
         body.innerHTML = `<div class="pop-loading" role="status" aria-label="${esc(t('board.loading'))}"></div>`;
         loadSpend(true).then(c => { if (body.isConnected) spendBody(body, c.rows, c.scripts, true); })
