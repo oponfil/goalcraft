@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=c520e246';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=c520e246';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=c520e246';
-import { cronCount, cronTimes } from './cron.js?v=c520e246';
-import { runsIn, runStart } from './runs.js?v=c520e246';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=f5e1d31b';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=f5e1d31b';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=f5e1d31b';
+import { cronCount, cronTimes } from './cron.js?v=f5e1d31b';
+import { runsIn, runStart } from './runs.js?v=f5e1d31b';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -540,8 +540,9 @@ export function mountDashboard(funnels, opts = {}) {
     const now = Date.now(), WEEK = 7 * 864e5, HOUR = 3600e3, roles = new Map();
     for (const r of spent) {
       if (r.at < now - WEEK) continue;
-      const k = `${r.funnel}|${r.agent}`, x = roles.get(k) ?? { runs: 0, usd: 0, q: new Map() };
+      const k = `${r.funnel}|${r.agent}`, x = roles.get(k) ?? { runs: 0, usd: 0, q: new Map(), apps: new Map() };
       x.runs++; x.usd += r.cost ?? 0;
+      if (r.app) { const a = x.apps.get(r.app) ?? { usd: 0, n: 0 }; a.usd += r.cost ?? 0; a.n++; x.apps.set(r.app, a); }
       if (r.limit != null) { const y = x.q.get(r.quota) ?? { pct: 0, n: 0 }; y.pct += r.limit; y.n++; x.q.set(r.quota, y); }
       roles.set(k, x);
     }
@@ -558,6 +559,20 @@ export function mountDashboard(funnels, opts = {}) {
     const runCount = k => { const c = launchCounts?.get(k); return c && runsIn(c.byReason, onSchedule.get(k)); };
     const runsOn = (k, quota, y) => { const c = launchCounts?.get(k); return (c && runsIn(c.apps?.[quota.split(':')[0]], onSchedule.get(k))) || y.n; };
     const runUsd = k => { const x = roles.get(k); return x ? x.usd / (runCount(k) || x.runs) : 0; };
+    // A run's $ on the app it goes to, as its share of a quota is: the role's week there over its runs
+    // there; on an app it hasn't run on, an average run there of the roles that have; else its own average.
+    // (Its average over all its apps put a Grok run of the job search's supervisor at $12, its Claude runs'
+    // cost, where its Grok runs cost $7: 20% of Grok came to $144, and another's 10% to $21.)
+    const appRuns = (k, app) => { const c = launchCounts?.get(k), a = roles.get(k)?.apps.get(app); return (c && runsIn(c.apps?.[app], onSchedule.get(k))) || a?.n || 0; };
+    const typicalUsd = new Map();
+    for (const [k, x] of roles) for (const [app, a] of x.apps) {
+      const z = typicalUsd.get(app) ?? { usd: 0, runs: 0 };
+      z.usd += a.usd; z.runs += appRuns(k, app); typicalUsd.set(app, z);
+    }
+    const runUsdOn = (k, quota) => {
+      const app = quota.split(':')[0], a = roles.get(k)?.apps.get(app), n = appRuns(k, app), z = typicalUsd.get(app);
+      return a && n ? a.usd / n : z?.runs ? z.usd / z.runs : runUsd(k);
+    };
     const typical = new Map();
     for (const [k, x] of roles) for (const [quota, y] of x.q) {
       const z = typical.get(quota) ?? { pct: 0, runs: 0 };
@@ -609,10 +624,10 @@ export function mountDashboard(funnels, opts = {}) {
     };
     // A run counted in the plan (before the first reset of the quota it went to), with its $: on the
     // schedule or not, and the latest reset its counted runs went up to.
-    const planRun = (k, name, sched, quotas) => {
+    const planRun = (k, name, sched, quotas, usd = runUsd(k)) => {
       const p = entry(k, name);
       p.runs++; if (sched) p.sched++;
-      p.usd += runUsd(k);
+      p.usd += usd;
       for (const quota of quotas) { const s = sim.get(quota); if (s && s.at == null && s.first > p.until) { p.until = s.first; p.last = quota; } }
     };
     for (let i = 0; i < runs.length; i++) {
@@ -642,7 +657,7 @@ export function mountDashboard(funnels, opts = {}) {
         const score = e => { const s = q(e), rest = 100 - (s?.used ?? 0); return !s || s.reset - t <= horizon ? rest : rest * horizon / (s.reset - t); };
         ex = ok.reduce((best, e) => score(e) > score(best) + 1e-9 ? e : best);
       }
-      if (sim.get(quotaKey(ex))?.at == null) planRun(k, name, sched, [quotaKey(ex)]);
+      if (sim.get(quotaKey(ex))?.at == null) planRun(k, name, sched, [quotaKey(ex)], runUsdOn(k, quotaKey(ex)));
       add(quotaKey(ex), perRun(k, quotaKey(ex)), t, k, name);
     }
     passReset(until + 1);
