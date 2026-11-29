@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=55476ebc';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=55476ebc';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=55476ebc';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=54841db7';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=54841db7';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=54841db7';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1051,11 +1051,9 @@ ${how}` : name;
     }
     return [...out].sort((x, y) => x - y);
   };
-  // Slower and Faster move a schedule's step along this ladder, in minutes: from every 15 minutes to weekly.
-  const PACES = [15, 30, 60, 120, 180, 240, 360, 480, 720, 1440, 10080];
   // A daily schedule as its first start (minutes into the day), its step and, when it stops before the
   // day ends, the last hour it keeps to; once a week, also its day (0 Sunday … 6 Saturday); null for one
-  // Slower and Faster can't read (days of the month, several days of the week…).
+  // that isn't so (days of the month, several days of the week…).
   const paceOf = cron => {
     const f = (cron || '').trim().split(/\s+/);
     if (f.length !== 5 || f[2] !== '*' || f[3] !== '*') return null;
@@ -1082,17 +1080,23 @@ ${how}` : name;
     if (last != null) return `${mm} ${h}-${last}${n > 1 ? `/${n}` : ''} * * *`;
     return n === 1 ? (h ? `${mm} ${h}-23 * * *` : `${mm} * * * *`) : `${mm} ${h || '*'}/${n} * * *`;
   };
-  // The schedule one rung slower (dir 1) or faster (-1); null when it is at the end or can't be read.
-  // anchor: the minute it started at before going under an hour ("30 * * * *" → every 30 min → back to
-  // :30, not :00), when it is still one of its minutes.
-  const paced = (cron, dir, anchor = null) => {
-    const p = paceOf(cron);
-    if (!p) return null;
-    if (p.step < 60 && anchor != null && (anchor - p.start % 60) % p.step === 0) p.start = p.start - p.start % 60 + anchor;
-    const i = PACES.indexOf(p.step);
-    const to = i >= 0 ? PACES[i + dir] : dir > 0 ? PACES.find(x => x > p.step) : PACES.findLast(x => x < p.step);
-    return to ? paceCron({ ...p, step: to }) : null;
+  // Launch's schedule is how often, from what time (and on which day, weekly): EVERY, in minutes. One
+  // these can't say (9:00 and 18:00, hours it stops at…) is "own times", typed as times or a cron.
+  const EVERY = [15, 30, 60, 120, 180, 240, 360, 480, 720, 1440, 10080];
+  const everyName = m => m < 60 ? t('launch.everyMins', m) : m === 60 ? t('launch.everyHour') : m < 1440 ? t('launch.everyHours', m / 60)
+    : m === 1440 ? t('launch.daily') : t('launch.weekly1');
+  // Two crons that start at the same times.
+  const sameCron = (a, b) => {
+    const x = a.split(' '), y = b.split(' ');
+    return [[0, 59], [1, 23]].every(([i, max]) => String(fieldValues(x[i], max)) === String(fieldValues(y[i], max))) && x.slice(2).join(' ') === y.slice(2).join(' ');
   };
+  // The schedule as the form shows it: { every, start, dow }, or { own: true }.
+  const scheduleForm = cron => {
+    if (!cron) return { every: 60, start: 0, dow: 1 };
+    const p = paceOf(cron);
+    return p && p.last == null && EVERY.includes(p.step) && sameCron(paceCron(p), cron) ? { every: p.step, start: p.start, dow: p.dow ?? 1 } : { own: true };
+  };
+  const hhmm = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
   // The schedule in words for the title: its times, "every hour at :48" or "every 3 h from 0:48"; another cron as it is.
   const scheduleWords = cron => {
     const sub = paceOf(cron);
@@ -1110,51 +1114,6 @@ ${how}` : name;
     const mm = m[1].padStart(2, '0'), step = +(m[3] || 1);
     const words = step > 1 ? t('launch.everyH', step, `${+from}:${mm}`) : +from ? t('launch.hourlyFrom', `${+from}:${mm}`) : t('launch.hourly', mm);
     return to === undefined || +to === 23 ? words : `${words} – ${+to}:${mm}`;
-  };
-  // The schedule as the person wrote it in words, as scheduleWords writes them in their language ("every
-  // hour at :30", "every 2 h from 9:00 – 18:00", "every 30 min at :00, :30, 10:00–22:00", "weekly:
-  // Monday, 9:00"), back to its cron; then times ("9:00, 18:00") or a cron. null for anything else.
-  const readSchedule = text => {
-    const s = text.trim().replace(/\s+/g, ' ');
-    const cron = cronOf(s);
-    if (cron || !s) return cron;
-    const time = x => { const m = /^(\d{1,2}):(\d{2})$/.exec(x.trim()); return m && +m[1] < 24 && +m[2] < 60 ? [+m[1], +m[2]] : null; };
-    const TO = '(?:\\s*[–—-]\\s*(\\d{1,2}:\\d{2}))?';
-    // A template with its arguments as marks: its text, the marks turned into captures.
-    const match = (key, n, tail = '') => {
-      const marks = ['\u0001', '\u0002'].slice(0, n), src = t(key, ...marks);
-      const re = src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:?\u0001|\u0002/g, x => (x.startsWith(':') ? ':?' : '') + '(.+?)');
-      return new RegExp(`^${re}${tail}$`, 'iu').exec(s);
-    };
-    let m;
-    if ((m = match('launch.hourly', 1, TO))) {
-      const mm = +m[1], to = m[2] && time(m[2]);
-      if (!/^\d{1,2}$/.test(m[1]) || mm > 59 || (m[2] && !to)) return null;
-      return to ? `${mm} 0-${to[0]} * * *` : `${mm} * * * *`;
-    }
-    if ((m = match('launch.hourlyFrom', 1, TO))) {
-      const at = time(m[1]), to = m[2] && time(m[2]);
-      return at && (!m[2] || to) ? `${at[1]} ${at[0]}-${to ? to[0] : 23} * * *` : null;
-    }
-    if ((m = match('launch.everyH', 2, TO))) {
-      const n = +m[1], at = time(m[2]), to = m[3] && time(m[3]);
-      if (!/^\d{1,2}$/.test(m[1]) || n < 1 || n > 23 || !at || (m[3] && !to)) return null;
-      return to ? `${at[1]} ${at[0]}-${to[0]}/${n} * * *` : `${at[1]} ${at[0] || '*'}/${n} * * *`;
-    }
-    if ((m = match('launch.weekly', 2))) {
-      const day = m[1].trim().toLowerCase(), at = time(m[2]);
-      const dow = [0, 1, 2, 3, 4, 5, 6].find(d => ['long', 'short'].some(w => new Intl.DateTimeFormat(lang, { weekday: w }).format(new Date(2024, 0, 7 + d)).toLowerCase().replace('.', '') === day.replace('.', '')));
-      return dow != null && at ? `${at[1]} ${at[0]} * * ${dow}` : null;
-    }
-    if ((m = match('launch.everyMin', 2, '(.*)'))) {
-      // Its minutes (":00, :30"), then maybe the hours it keeps to ("10:00–22:00", or "from 10:00").
-      const rest = m[2] + m[3], mins = [...rest.matchAll(/(?<!\d):(\d{2})\b/g)].map(x => +x[1]);
-      const hours = [...rest.matchAll(/(\d{1,2}):\d{2}/g)].map(x => +x[1]);
-      if (!mins.length || mins.some(x => x > 59) || hours.some(x => x > 24)) return null;
-      const h = hours.length > 1 ? `${hours[0]}-${hours[1] - 1}` : hours.length ? `${hours[0]}-23` : '*';
-      return `${[...new Set(mins)].sort((a, b) => a - b).join(',')} ${h} * * *`;
-    }
-    return null;
   };
   // An executor's mark: its app's logo, with the app, model and effort on hover.
   // A model as people call it: claude-opus-5-5 is Claude Opus 5.5; other apps' names are as they are.
@@ -1225,11 +1184,17 @@ ${how}` : name;
   // Spare's hint: what on and what off mean, each on its own line, the way it is now first.
   const spareTip = on => (on ? ['launch.spareOn', 'launch.spareOff'] : ['launch.spareOff', 'launch.spareOn']).map(k => t(k)).join('\n');
   const launchTitle = (on, schedule) => (on && schedule ? `${t('launch.title')} · ${scheduleWords(schedule)}` : t('launch.paused'));
+  // What the person last saved in a role's Launch, kept for two minutes: a save takes a few seconds and
+  // goes on when the card is closed, and the board's data may be from before it, so the card opened
+  // again shows what was saved, not the old schedule.
+  const launchSaved = new Map(), launchKey = a => `${a.f?.id ?? a.f?.title}|${a.agent}`;
   function launchHtml(a) {
     if (!opts.onLaunch) return '';
     // Every agent has Launch: one Goalcraft doesn't start yet opens on pause, with no executor on, and
     // becomes a role on its first save.
     const l = a.launch ??= { schedule: null, schedule_on: false, mode: 'priority', quota_limit: 95, computer: null, guide_url: null, executors: [] };
+    const kept = launchSaved.get(launchKey(a));
+    if (kept && Date.now() - kept.at < 120e3) Object.assign(l, kept.launch);
     const apps = opts.launchApps?.() ?? {}, pcs = opts.launchComputers?.() ?? [];
     // The main computer: the one chosen, else the first one set up.
     const main = pcs.find(c => c.name === l.computer) ?? pcs[0];
@@ -1239,11 +1204,14 @@ ${how}` : name;
       ? `<div class="l-row l-pc"><span data-tip="${esc(t('launch.computerTip'))}">${esc(t('launch.computer'))}</span><select class="l-computer">${pcs.map(c => `<option value="${esc(c.name)}"${c === main ? ' selected' : ''}>${esc(c.name)}${c.on ? '' : ` (${esc(t('launch.off'))})`}</option>`).join('')}</select>`
         + `<label class="l-spare" data-tip="${esc(spareTip(l.computer_fallback))}"><input type="checkbox" class="switch l-fallback"${l.computer_fallback ? ' checked' : ''}>${esc(t('launch.spare'))}</label></div>`
       : pcs.length ? `<p class="l-row l-one">${esc(t('launch.computer'))}: ${esc(pcs[0].name)}</p>` : '';
+    const form = scheduleForm(l.schedule);
     const guide = l.guide_url ? `<a class="launch-guide" href="${esc(l.guide_url)}" target="_blank" rel="noopener" data-tip="${esc(t('launch.guideTip'))}">${NOTE_ICON}<span>${esc(t('launch.guide'))}</span></a>` : '';
     return `<div class="launch"><details class="launch-box"><summary><span class="l-title fold-title">${esc(launchTitle(l.schedule_on, l.schedule))}</span></summary>
       <div class="l-row"><label class="l-sched" data-tip="${esc(t('launch.scheduleTip'))}"><input type="checkbox" class="switch l-on"${l.schedule_on && l.schedule ? ' checked' : ''}>${esc(t('launch.schedule'))}</label>${guide}</div>
-      <div class="l-pace"><input class="l-times" value="${esc(l.schedule ? scheduleWords(l.schedule) : '')}" placeholder="${esc(t('launch.times'))}">
-        <button type="button" class="l-cron" aria-pressed="false" data-tip="${esc(t('launch.cronTip'))}">cron</button><button type="button" class="l-slower">${esc(t('launch.slower'))}</button><button type="button" class="l-faster">${esc(t('launch.faster'))}</button></div>
+      <div class="l-pace"><select class="l-every">${EVERY.map(m => `<option value="${m}"${form.every === m ? ' selected' : ''}>${esc(everyName(m))}</option>`).join('')}<option value="own"${form.own ? ' selected' : ''}>${esc(t('launch.ownTimes'))}</option></select>
+        <span class="l-at-word"${form.own ? ' hidden' : ''}>${esc(t('launch.startAt'))}</span><input class="l-at" value="${esc(form.own ? '' : hhmm(form.start))}" placeholder="9:00"${form.own ? ' hidden' : ''}>
+        <select class="l-dow"${form.every === 10080 ? '' : ' hidden'}>${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}"${form.dow === d ? ' selected' : ''}>${esc(new Intl.DateTimeFormat(lang, { weekday: 'long' }).format(new Date(2024, 0, 7 + d)))}</option>`).join('')}</select></div>
+      <input class="l-times" value="${esc(form.own ? timesOf(l.schedule) : '')}" placeholder="${esc(t('launch.times'))}"${form.own ? '' : ' hidden'}>
       <p class="pop-note l-free"${l.schedule && l.schedule_on ? ' hidden' : ''}>${esc(t('launch.noSchedule'))}</p>
       ${computer}
       <div class="ex-list">${shownExecutors(l, main).map(e => exRow(e, apps)).join('')}</div>
@@ -1266,45 +1234,19 @@ ${how}` : name;
       full_access: r.querySelector('.ex-full')?.checked ?? true, bot_id: r.querySelector('.ex-bot')?.value.trim() || null,
     });
     box.querySelector('.l-on').addEventListener('change', e => { box.querySelector('.l-free').hidden = e.target.checked; });
-    // The field shows the schedule in words ("every hour at :30") or, with cron pressed, as its cron;
-    // left as it is, it stays that schedule. Slower and Faster step it along PACES and save it at once;
-    // their tips say what it becomes.
-    const minuteOf = c => { const p = paceOf(c); return p ? p.start % 60 : null; };
-    let cur = l.schedule, asCron = false, anchor = minuteOf(cur);
-    try { asCron = localStorage.getItem('goalcraft-cron') === '1'; } catch {}
-    const times = box.querySelector('.l-times'), cronBtn = box.querySelector('.l-cron');
-    const shown = c => !c ? '' : asCron ? c : scheduleWords(c);
-    const showCron = () => { cronBtn.setAttribute('aria-pressed', String(asCron)); cronBtn.classList.toggle('on', asCron); };
-    showCron();
-    if (asCron) times.value = shown(cur);
-    cronBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      // What was typed and not saved yet goes along: shown the other way once it reads as a schedule.
-      const typed = times.value.trim(), c = !typed ? null : cur && typed === shown(cur) ? cur : readSchedule(typed);
-      asCron = !asCron;
-      try { localStorage.setItem('goalcraft-cron', asCron ? '1' : '0'); } catch {}
-      showCron();
-      if (c || !typed) times.value = shown(c);
-    });
-    const paceTips = () => {
-      for (const [cls, dir] of [['.l-slower', 1], ['.l-faster', -1]]) {
-        const next = paced(cur, dir, anchor), b = box.querySelector(cls);
-        b.dataset.tip = !cur || !paceOf(cur) ? t('launch.paceNone') : next ? scheduleWords(next) : t(dir > 0 ? 'launch.slowest' : 'launch.fastest');
-        // No step further that way: grey, its tip says why (not disabled, so the tip still shows).
-        b.classList.toggle('off', !next); b.setAttribute('aria-disabled', String(!next));
-      }
+    // How often, from what time, on which day (weekly), or own times typed: each shows only where it counts.
+    const every = box.querySelector('.l-every'), at = box.querySelector('.l-at'), dow = box.querySelector('.l-dow'), times = box.querySelector('.l-times');
+    let touched = false;  // the schedule's own controls changed: a role with none so far gets this one
+    const sync = () => {
+      const own = every.value === 'own';
+      times.hidden = !own; at.hidden = own; box.querySelector('.l-at-word').hidden = own; dow.hidden = every.value !== '10080';
     };
-    paceTips();
-    for (const [cls, dir] of [['.l-slower', 1], ['.l-faster', -1]]) box.querySelector(cls).addEventListener('click', e => {
-      e.stopPropagation();
-      const typed = times.value.trim();
-      const base = !typed ? null : cur && typed === shown(cur) ? cur : readSchedule(typed);
-      if (!base || !paceOf(base)) return;
-      if (base !== cur) anchor = minuteOf(base);
-      const next = paced(base, dir, anchor);
-      if (!next) return;
-      cur = next; times.value = shown(cur); paceTips(); save();
+    every.addEventListener('change', () => {
+      sync();
+      if (every.value === 'own') { if (!times.value.trim()) times.value = l.schedule ? timesOf(l.schedule) : ''; times.focus(); }
+      else if (!at.value.trim()) at.value = '0:00';
     });
+    for (const el of [every, at, dow, times]) el.addEventListener('change', () => { touched = true; });
     // Another Antigravity model: the efforts it has, the one picked kept when it has it too.
     list.addEventListener('change', e => {
       if (!e.target.matches('.ag-model')) return;
@@ -1356,14 +1298,20 @@ ${how}` : name;
     const save = () => (saving = saving.then(saveNow));
     box.addEventListener('change', save);
     const saveNow = async () => {
-      const on = box.querySelector('.l-on').checked, text = box.querySelector('.l-times').value.trim();
-      const schedule = !text ? null : cur && text === shown(cur) ? cur : readSchedule(text);
-      if (text.trim() && !schedule) return say(t('launch.badTimes'));
+      const on = box.querySelector('.l-on').checked;
+      let schedule = l.schedule;
+      if (every.value === 'own') {
+        // Own times: saved once typed (picking it only opens the field).
+        const text = times.value.trim();
+        if (!text) return;
+        schedule = cronOf(text);
+        if (!schedule) return say(t('launch.badTimes'));
+      } else if (touched || l.schedule || on) {
+        const m = /^(\d{1,2})[:.](\d{2})$/.exec(at.value.trim());
+        if (!m || +m[1] > 23 || +m[2] > 59) return say(t('launch.badStart'));
+        schedule = paceCron({ start: +m[1] * 60 + +m[2], step: +every.value, last: null, dow: +dow.value });
+      }
       if (schedule && cronMinGap(schedule) < MIN_GAP) return say(t('launch.tooOften', MIN_GAP));
-      // What the field holds is the schedule from now on, though its save is still on its way: a press
-      // of Slower meanwhile steps on from it (a save coming back later used to set it back, and the
-      // field's words then read as no schedule at all).
-      if (schedule !== cur) { if (schedule) anchor = minuteOf(schedule); cur = schedule; paceTips(); }
       // Those of apps the main computer doesn't have stay as they are, in their places.
       const executors = merged(l.executors, [...list.querySelectorAll('.ex-row:not(.missing)')].map(read));
       if (!executors.some(x => x.enabled)) return say(t('launch.noExecutors'));
@@ -1372,13 +1320,21 @@ ${how}` : name;
       const patch = { schedule, schedule_on: on && !!schedule, mode: box.querySelector('.l-even').checked ? 'even' : 'priority' };
       const pc = box.querySelector('.l-computer');
       if (pc) Object.assign(patch, { computer: pc.value, computer_fallback: box.querySelector('.l-fallback').checked });
+      // Kept at once, so the card opened again while this is on its way shows it.
+      launchSaved.set(launchKey(a), { at: Date.now(), launch: { ...patch, executors } });
+      say(t('launch.saving'), true);
+      const title = box.querySelector('.l-title'), was = title.textContent;
+      title.textContent = launchTitle(patch.schedule_on, patch.schedule);
       const error = await opts.onLaunch(a, patch, executors);
       if (!error) {
         Object.assign(l, patch, { executors });
-        box.querySelector('.l-title').textContent = launchTitle(l.schedule_on, l.schedule);
+        say(t('launch.saved'), true);
+        setTimeout(() => { if (msg.textContent === t('launch.saved')) say(''); }, 2000);
+      } else {
+        launchSaved.delete(launchKey(a));
+        title.textContent = was;
+        say(error);
       }
-      // Saved as it changes: only what went wrong is said.
-      say(error || '');
     };
     // Run now sits beside Send and the chat's icon: it starts the role; what came of it is said there.
     pop.querySelector('.write .l-run')?.addEventListener('click', async e => {
