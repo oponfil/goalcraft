@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=15528a30';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=15528a30';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=15528a30';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=99afdc96';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=99afdc96';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=99afdc96';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1629,7 +1629,11 @@ ${how}` : name;
   return {
     // New data from the agents: rebuild the scene, keep the viewer's order and scroll.
     setFunnels(next) {
-      if (!pop.hidden && pop.contains(document.activeElement)) return false; // typing an answer
+      // Not while the person types in the card (an answer, a message, own times): the new data waits for
+      // them to leave the field. A list or a switch picked in it doesn't hold it back (a schedule just
+      // picked would show its agent's old wake time until the card was left).
+      const el = document.activeElement;
+      if (!pop.hidden && pop.contains(el) && el.matches('textarea, input:not([type=checkbox])')) return false;
       scene = new Scene(canvas, next, { live: opts.live, heaps: scene.heaps, grow: scene.grow, from: scene });
       loadOrder();
       scene.resize(scale, window.devicePixelRatio || 1);

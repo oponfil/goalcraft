@@ -1,5 +1,5 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=15528a30';
+import { supabase } from './auth.js?v=99afdc96';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -466,6 +466,51 @@ export async function saveLaunch(a, patch, executors) {
         full_access: e.full_access !== false, bot_id: e.bot_id || null })));
       if (ins.error) return ins.error.message;
     }
+  }
+  // The board's "wakes in" follows the new schedule at once, not at the wake function's next pass (which
+  // does the same, and turns a schedule switched off into a pause): a role asleep sleeps until the new
+  // schedule's next time, and one paused for its schedule being off wakes to sleep until then.
+  if (patch.schedule && patch.schedule_on) {
+    const at = cronNext(patch.schedule, a.launch?.time_zone ?? 'Asia/Ho_Chi_Minh');
+    if (at) {
+      const next_run_at = new Date(at).toISOString();
+      await supabase.from('presence').update({ next_run_at }).match(role).eq('state', 'sleep');
+      await supabase.from('presence').update({ state: 'sleep', pause_reason: null, next_run_at }).match(role).eq('state', 'pause').eq('pause_reason', 'расписание выключено');
+    }
+  }
+  return null;
+}
+
+// The next time a five-field cron fires after a moment, in a time zone, as the wake function's
+// cron-parser counts it (a day of the month and of the week both set: either one); null if none in the
+// next five weeks or the cron can't be read. Hours and days that don't fit are stepped over whole.
+export function cronNext(cron, tz, from = Date.now()) {
+  const f = (cron || '').trim().split(/\s+/);
+  if (f.length !== 5) return null;
+  const values = (field, lo, hi) => {
+    const out = new Set();
+    for (const part of field.split(',')) {
+      const m = /^(\*|\d{1,2}(?:-\d{1,2})?)(?:\/(\d{1,2}))?$/.exec(part);
+      if (!m) return null;
+      const [a, b] = m[1] === '*' ? [lo, hi] : m[1].includes('-') ? m[1].split('-').map(Number) : [+m[1], m[2] ? hi : +m[1]];
+      for (let x = a; x <= b; x += Number(m[2] || 1)) out.add(x);
+    }
+    return out;
+  };
+  const [mins, hours, dom, months, dow] = [values(f[0], 0, 59), values(f[1], 0, 23), values(f[2], 1, 31), values(f[3], 1, 12), values(f[4], 0, 7)];
+  if (!mins || !hours || !dom || !months || !dow) return null;
+  if (dow.has(7)) dow.add(0);
+  let parts;
+  try { parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: 'numeric' }); } catch { return null; }
+  const WD = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }, MIN = 60e3;
+  const dayOk = (d, w) => f[2] === '*' && f[4] === '*' ? true : f[2] === '*' ? dow.has(w) : f[4] === '*' ? dom.has(d) : dom.has(d) || dow.has(w);
+  for (let t = Math.floor(from / MIN) * MIN + MIN, end = from + 35 * 1440 * MIN; t <= end;) {
+    const p = Object.fromEntries(parts.formatToParts(t).map(x => [x.type, x.value]));
+    const h = +p.hour, m = +p.minute;
+    if (!months.has(+p.month) || !dayOk(+p.day, WD[p.weekday])) { t += ((23 - h) * 60 + 60 - m) * MIN; continue; }
+    if (!hours.has(h)) { t += (60 - m) * MIN; continue; }
+    if (mins.has(m)) return t;
+    t += MIN;
   }
   return null;
 }
