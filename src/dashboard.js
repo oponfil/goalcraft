@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=d2d2d5e0';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=d2d2d5e0';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=d2d2d5e0';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=3a47b80b';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=3a47b80b';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=3a47b80b';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1305,9 +1305,11 @@ ${how}` : name;
     list.addEventListener('drop', e => e.preventDefault());
     list.addEventListener('dragend', () => { if (!dragged) return; dragged.classList.remove('dragging'); dragged = null; save(); });
     // Every change is saved at once (no Save button): a switch, a list, the times once typed (on
-    // leaving the field or Enter), the order once dropped. Saves go one after another.
-    let saving = Promise.resolve();
-    const save = () => (saving = saving.then(saveNow));
+    // leaving the field or Enter), the order once dropped. Saves go one after another, and only the last
+    // one asked for runs: each reads the whole form, so it covers those asked for before it (ten picks in
+    // a list while one save is on its way are one more save, not ten in a row, each showing on the board).
+    let saving = Promise.resolve(), asked = 0;
+    const save = () => { const n = ++asked; saving = saving.then(() => (n === asked ? saveNow() : null)); };
     box.addEventListener('change', save);
     const saveNow = async () => {
       const on = box.querySelector('.l-on').checked;
@@ -1337,7 +1339,10 @@ ${how}` : name;
       state.textContent = t('launch.saving'); say('');
       const title = box.querySelector('.l-title'), was = title.textContent;
       title.textContent = launchTitle(patch.schedule_on, patch.schedule);
-      const error = await opts.onLaunch(a, patch, executors);
+      // The executors are written again only when they changed (two requests fewer for a schedule).
+      const row = x => [x.app, x.enabled !== false, x.model || null, x.effort || null, x.app === 'grok' ? false : x.new_chat !== false, x.full_access !== false, x.bot_id || null, x.computer || null];
+      const same = JSON.stringify(executors.map(row)) === JSON.stringify((l.executors ?? []).map(row));
+      const error = await opts.onLaunch(a, patch, same ? null : executors);
       if (!error) {
         Object.assign(l, patch, { executors });
         state.textContent = t('launch.saved');

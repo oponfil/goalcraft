@@ -1,5 +1,5 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=d2d2d5e0';
+import { supabase } from './auth.js?v=3a47b80b';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -475,7 +475,7 @@ export async function saveLaunch(a, patch, executors) {
     if (at) {
       const next_run_at = new Date(at).toISOString();
       await supabase.from('presence').update({ next_run_at }).match(role).eq('state', 'sleep');
-      await supabase.from('presence').update({ state: 'sleep', pause_reason: null, next_run_at }).match(role).eq('state', 'pause').eq('pause_reason', 'расписание выключено');
+      if (!a.launch?.schedule_on) await supabase.from('presence').update({ state: 'sleep', pause_reason: null, next_run_at }).match(role).eq('state', 'pause').eq('pause_reason', 'расписание выключено');
     }
   }
   return null;
