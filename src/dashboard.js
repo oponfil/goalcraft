@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=ccc0eafd';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=ccc0eafd';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=ccc0eafd';
-import { cronCount, cronTimes } from './cron.js?v=ccc0eafd';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=68700a80';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=68700a80';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=68700a80';
+import { cronCount, cronTimes } from './cron.js?v=68700a80';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -740,15 +740,16 @@ export function mountDashboard(funnels, opts = {}) {
   // dropped, the computer asleep) is given up after 20 seconds, so the next opening reads again.
   const RECENT = 31 * 864e5, UNIT_MS = { h: 3600e3, d: 864e5, w: 7 * 864e5 };
   const spendCache = { recent: null, full: null }, spendLoading = {};
-  let launchCounts = null;
+  let launchCounts = null, spendSince = null;
   const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
-  const loadSpend = (full = false) => {
+  const loadSpend = (full = !opts.spendingSince) => {  // a board that can't say when its spending began (the demo) reads it all
     const k = full ? 'full' : 'recent';
     return (spendLoading[k] ??= timeout(Promise.all([opts.spending(Date.now() - (full ? 366 * 864e5 : RECENT)), opts.wakeScripts ? opts.wakeScripts().catch(() => null) : null,
-      opts.launchCounts ? opts.launchCounts().catch(() => null) : null]), full ? 60000 : 20000)
-      .then(([rows, scripts, counts]) => {
+      opts.launchCounts ? opts.launchCounts().catch(() => null) : null, !full && opts.spendingSince ? opts.spendingSince().catch(() => null) : null]), full ? 60000 : 20000)
+      .then(([rows, scripts, counts, since]) => {
         markScripts(scripts);
         launchCounts = counts ?? launchCounts;
+        spendSince = since ?? spendSince;
         return (spendCache[k] = { rows, scripts, full, sig: `${rows.length}|${rows.at(-1)?.at}|${rows.reduce((n, r) => n + (r.cost ?? 0), 0)}|${JSON.stringify(scripts)}|${JSON.stringify([...(counts ?? [])])}` });
       })
       .finally(() => { spendLoading[k] = null; }));
@@ -762,7 +763,7 @@ export function mountDashboard(funnels, opts = {}) {
     const shown = spendCache.full ?? spendCache.recent;
     if (shown) spendBody(body, shown.rows, shown.scripts, shown.full);
     let fresh;
-    try { fresh = await loadSpend(!!shown?.full); } catch { if (!shown && body.isConnected) body.innerHTML = `<p class="pop-note">${esc(t('hist.failed'))}</p>`; return; }
+    try { fresh = await loadSpend(shown?.full || undefined); } catch { if (!shown && body.isConnected) body.innerHTML = `<p class="pop-note">${esc(t('hist.failed'))}</p>`; return; }
     if (body.isConnected && fresh.sig !== shown?.sig) spendBody(body, fresh.rows, fresh.scripts, fresh.full);
   }
   function spendBody(body, rows, scripts, full) {
@@ -785,9 +786,10 @@ export function mountDashboard(funnels, opts = {}) {
       try { const p = localStorage.getItem(periodKey(u)); if (p !== null && PERIODS[u].includes(Number(p))) period = Number(p); } catch {}
     };
     const draw = () => {
-      // With only the 31 days read, every period is offered; one longer reads the year first, the
-      // chart waiting on a spinner meanwhile.
-      const periods = full ? PERIODS[u].filter(p => !p || all.length > p) : PERIODS[u], shown = periods.includes(period) ? period : 0;
+      // A period shows when there is more history than it holds (with only the 31 days read, by when the
+      // first run was); one longer than the 31 days reads the year first, the chart on a spinner meanwhile.
+      const span = full || !spendSince ? all.length : Math.ceil((Date.now() - spendSince) / UNIT_MS[u]);
+      const periods = PERIODS[u].filter(p => !p || span > p), shown = periods.includes(period) ? period : 0;
       if (!full && (!shown || shown * UNIT_MS[u] > RECENT - 864e5)) {
         body.innerHTML = `<div class="pop-loading" role="status" aria-label="${esc(t('board.loading'))}"></div>`;
         loadSpend(true).then(c => { if (body.isConnected) spendBody(body, c.rows, c.scripts, true); })

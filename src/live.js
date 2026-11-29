@@ -1,6 +1,6 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=ccc0eafd';
-import { cronNext } from './cron.js?v=ccc0eafd';
+import { supabase } from './auth.js?v=68700a80';
+import { cronNext } from './cron.js?v=68700a80';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -384,6 +384,14 @@ export async function launchCounts() {
     out.set(k, x);
   }
   return out;
+}
+
+// When the first run was spent (null for none): which periods the spending card offers, before the
+// whole of it is read.
+export async function spendingSince() {
+  const { data, error } = await supabase.from('agent_usage').select('started_at').order('started_at').limit(1);
+  if (error) throw error;
+  return data[0] ? Date.parse(data[0].started_at) : null;
 }
 
 export async function spending(from) {
