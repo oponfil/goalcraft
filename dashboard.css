@@ -569,7 +569,12 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 #pop details.limits .bar i.fc { position: absolute; top: 0; opacity: 0.35; }
 #pop details.limits .fc-icon { display: inline-flex; cursor: help; }
 #pop details.limits details.limits-plan { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
-#pop details.limits details.limits-plan ul { grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1.3fr); font-size: 13px; }
+#pop details.limits details.limits-plan ul { grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1.2fr); font-size: 13px; }
+#pop details.limits details.limits-plan .pct { white-space: nowrap; }
+/* The column titles: a click sorts by it (the one sorted by underlined). */
+#pop details.limits details.limits-plan li.head button { all: unset; cursor: pointer; color: var(--muted); font-size: 12px; white-space: nowrap; }
+#pop details.limits details.limits-plan li.head button:hover { color: inherit; }
+#pop details.limits details.limits-plan li.head button.on { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 #pop details.limits details.limits-plan .n { color: var(--muted); white-space: nowrap; text-align: left; cursor: help; }
 #pop details.limits details.limits-plan b { text-align: left; min-width: 0; }
 #pop details.limits details.limits-plan .shares { color: var(--muted); font-size: 12px; }

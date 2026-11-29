@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=4693eaf8';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=4693eaf8';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=4693eaf8';
-import { cronCount, cronTimes } from './cron.js?v=4693eaf8';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=f4628da0';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=f4628da0';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=f4628da0';
+import { cronCount, cronTimes } from './cron.js?v=f4628da0';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -498,7 +498,7 @@ export function mountDashboard(funnels, opts = {}) {
   const brandColor = id => BRAND_CHART[id] ?? agentInfo(id).color;
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const near = (a, b) => { const [x, y] = [rgb(a), rgb(b)]; return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 90; };
-  const spendState = { split: 'funnel', funnel: null, planOpen: false };
+  const spendState = { split: 'funnel', funnel: null, planOpen: false, planSort: 'usd' };
   // The plans' limits, folded under the spending: how much of each is used (a week, Kimi's a month)
   // and when it resets, as the wake script last read them.
   const resetFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -677,12 +677,17 @@ export function mountDashboard(funnels, opts = {}) {
     // what they would cost, by role on hover.
     const lost = [...missed.values()].sort((a, b) => b.usd - a.usd), lostN = lost.reduce((n, m) => n + m.n, 0), lostUsd = lost.reduce((n, m) => n + m.usd, 0);
     const lostLine = lostN ? `<p class="limits-lost" data-tip="${esc(lost.map(m => `${m.name}: ${t('spend.runs', Math.round(m.n))}, ≈ ${fmtCost(m.usd)}`).join('\n'))}">${esc(t('spend.lost', t('spend.runs', Math.round(lostN)), fmtCost(lostUsd)))}</p>` : '';
-    // By role until the resets, the most $ first: its runs (on the schedule and the others apart, and up
-    // to which reset, on hover), their $, and what it takes of each quota.
-    const byRole = [...plan.values()].filter(p => p.runs).sort((a, b) => b.usd - a.usd || b.runs - a.runs);
+    // By role until the resets: its runs (on the schedule and the others apart, and up to which reset, on
+    // hover), their $, what it takes of all the quotas together and of each. Sorted by a column's title:
+    // by name (a funnel's roles together), runs, $ (the default) or the quotas' sum, the most first.
+    const SORTS = { name: (a, b) => a.name.localeCompare(b.name), runs: (a, b) => b.runs - a.runs, usd: (a, b) => b.usd - a.usd, pct: (a, b) => b.pct - a.pct };
+    const sortBy = SORTS[spendState.planSort] ? spendState.planSort : 'usd';
+    const byRole = [...plan.values()].filter(p => p.runs).map(p => ({ ...p, pct: [...p.q.values()].reduce((a, b) => a + b, 0) }))
+      .sort((a, b) => SORTS[sortBy](a, b) || b.usd - a.usd);
+    const head = ['name', 'runs', 'usd', 'pct'].map(k => `<button type="button" data-sort="${k}" class="${k === sortBy ? 'on' : ''}">${esc(t('spend.planBy.' + k))}</button>`).join('');
     const quotaName = q => LIMIT_NAMES[q] ?? q;
     const runsTip = p => t('spend.planRuns', Math.round(p.sched), Math.round(p.runs - p.sched), p.last ? `${quotaName(p.last)} ${resetFmt.format(new Date(p.until))}` : '');
-    const planBlock = byRole.length ? `<details class="limits-plan"${spendState.planOpen ? ' open' : ''}><summary>${esc(t('spend.plan'))}</summary><ul>${byRole.map(p => `<li><span class="who" title="${esc(p.name)}">${esc(p.name)}</span><span class="n" data-tip="${esc(runsTip(p))}">${esc(t('spend.runs', Math.round(p.runs)))}</span><b>${esc(fmtCost(p.usd))}</b><span class="shares">${[...p.q].sort((a, b) => b[1] - a[1]).filter(([, v]) => v >= 0.05).map(([q, v]) => `${esc(quotaName(q))} +${esc(fmtPercent(v))}`).join(', ')}</span></li>`).join('')}</ul></details>` : '';
+    const planBlock = byRole.length ? `<details class="limits-plan"${spendState.planOpen ? ' open' : ''}><summary>${esc(t('spend.plan'))}</summary><ul><li class="head">${head}<span></span></li>${byRole.map(p => `<li><span class="who" title="${esc(p.name)}">${esc(p.name)}</span><span class="n" data-tip="${esc(runsTip(p))}">${esc(t('spend.runs', Math.round(p.runs)))}</span><b>${esc(fmtCost(p.usd))}</b><span class="pct">+${esc(fmtPercent(p.pct))}</span><span class="shares">${[...p.q].sort((a, b) => b[1] - a[1]).filter(([, v]) => v >= 0.05).map(([q, v]) => `${esc(quotaName(q))} +${esc(fmtPercent(v))}`).join(', ')}</span></li>`).join('')}</ul></details>` : '';
     return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary><ul>${rows}</ul>${lostLine}${planBlock}</details>`;
   }
   // The wake scripts, one per computer, under the spending: only runs on a computer whose script runs
@@ -929,6 +934,7 @@ export function mountDashboard(funnels, opts = {}) {
       body.querySelector('details.limits-plan')?.addEventListener('toggle', e => { e.stopPropagation(); spendState.planOpen = e.target.open; });
       body.querySelector('details.scripts')?.addEventListener('toggle', e => { spendState.scriptsOpen = e.target.open; });
       const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); fn(b); draw(); }));
+      on('.limits-plan li.head button', b => { spendState.planSort = b.dataset.sort; });
       on('.spend-periods button', b => { period = Number(b.dataset.p); try { localStorage.setItem(periodKey(u), String(period)); } catch {} });
       on('.spend-split button', b => { spendState.split = b.dataset.s; });
       on('.spend-list li.pick', b => { spendState.funnel = b.dataset.f; });
