@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=3a47b80b';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=3a47b80b';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=3a47b80b';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=68d89d74';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=68d89d74';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=68d89d74';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1199,7 +1199,7 @@ ${how}` : name;
   // What the person last saved in a role's Launch, kept for two minutes: a save takes a few seconds and
   // goes on when the card is closed, and the board's data may be from before it, so the card opened
   // again shows what was saved, not the old schedule.
-  const launchSaved = new Map(), launchKey = a => `${a.f?.id ?? a.f?.title}|${a.agent}`;
+  const launchSaved = new Map(), launchQueues = new Map(), launchKey = a => `${a.f?.id ?? a.f?.title}|${a.agent}`;
   function launchHtml(a) {
     if (!opts.onLaunch) return '';
     // Every agent has Launch: one Goalcraft doesn't start yet opens on pause, with no executor on, and
@@ -1308,8 +1308,12 @@ ${how}` : name;
     // leaving the field or Enter), the order once dropped. Saves go one after another, and only the last
     // one asked for runs: each reads the whole form, so it covers those asked for before it (ten picks in
     // a list while one save is on its way are one more save, not ten in a row, each showing on the board).
-    let saving = Promise.resolve(), asked = 0;
-    const save = () => { const n = ++asked; saving = saving.then(() => (n === asked ? saveNow() : null)); };
+    // One queue for the role, not for the card: a card closed and opened again while a save was on its way
+    // started a second queue, and two saves at once each deleted the executors and each inserted its own
+    // (every app twice).
+    const queue = launchQueues.get(launchKey(a)) ?? { saving: Promise.resolve(), asked: 0 };
+    launchQueues.set(launchKey(a), queue);
+    const save = () => { const n = ++queue.asked; queue.saving = queue.saving.then(() => (n === queue.asked ? saveNow() : null)); };
     box.addEventListener('change', save);
     const saveNow = async () => {
       const on = box.querySelector('.l-on').checked;
@@ -1325,7 +1329,9 @@ ${how}` : name;
       }
       if (schedule && cronMinGap(schedule) < MIN_GAP) return say(t('launch.tooOften', MIN_GAP));
       // Those of apps the main computer doesn't have stay as they are, in their places.
-      const executors = merged(l.executors, [...list.querySelectorAll('.ex-row:not(.missing)')].map(read));
+      // Each app once (once per computer it names), as the database keeps them.
+      const executors = merged(l.executors, [...list.querySelectorAll('.ex-row:not(.missing)')].map(read))
+        .filter((x, i, all) => all.findIndex(y => y.app === x.app && (y.computer || null) === (x.computer || null)) === i);
       if (!executors.some(x => x.enabled)) return say(t('launch.noExecutors'));
       const grokOff = executors.find(x => x.app === 'grok' && x.enabled && !x.bot_id);
       if (grokOff) return say(t('launch.botNeeded'));
