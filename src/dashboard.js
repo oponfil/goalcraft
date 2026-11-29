@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=f72c8633';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=f72c8633';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=f72c8633';
-import { cronCount } from './cron.js?v=f72c8633';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=6e5aea05';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=6e5aea05';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=6e5aea05';
+import { cronCount } from './cron.js?v=6e5aea05';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1438,13 +1438,22 @@ ${how}` : name;
   // computer (when there are several), the model and effort. On another computer it opens only there:
   // greyed, it says so. The same in a past run's row and beside a card's Send.
   const runApp = (a, r, app, model, effort, awayHere = null) => {
-    const url = r.chat_url;
+    let url = r.chat_url;
     app = app ?? APP_OF_URL.find(([re]) => re.test(url || ''))?.[1];
     if (!app) return '';
-    const pcs = opts.launchComputers?.() ?? [], pcName = r.launch?.computer ?? awayHere?.name ?? null;
+    // Grok Bot is in the cloud: a bot's one conversation, the same from every computer with Grok Bot. A
+    // run with no link of its own opens its role's bot.
+    const grok = app === 'grok';
+    if (grok && !url) {
+      const bot = a.launch?.executors?.find(e => e.app === 'grok' && e.bot_id)?.bot_id;
+      url = bot ? `grokbot://app/v1/agent?id=${bot}` : /^grokbot:/i.test(a.chat || '') ? a.chat : null;
+    }
+    const pcs = opts.launchComputers?.() ?? [], pcName = grok ? null : r.launch?.computer ?? awayHere?.name ?? null;
     const pc = pcName && pcs.length > 1 ? t('board.onComputer', pcName) : '';
-    const pcOs = r.launch?.computer ? pcs.find(c => c.name === r.launch.computer)?.os : awayHere?.os;
+    const pcOs = grok ? null : r.launch?.computer ? pcs.find(c => c.name === r.launch.computer)?.os : awayHere?.os;
     const away = opts.live && !!(pcName || pcOs) && !!awayFrom({ name: pcName, os: pcOs });
+    // Grok Bot opens where it is (signed in) on this computer, as its wake script says.
+    const here = grok && opts.live ? hereComputer() : null, noGrok = !!here?.apps && !here.apps.includes('grok');
     const logo = APP_LOGOS[app] ?? esc(APP_NAMES[app] ?? app);
     if (!url || !opts.live) return appMark(app, model, effort, pc);
     const inAntigravity = /^antigravity:/i.test(url), inGrokBot = /^grokbot:/i.test(url);
@@ -1455,6 +1464,7 @@ ${how}` : name;
     const [where, ...rest] = whereTip(url, info, inAntigravity).split(' · ');
     const tip = [where, pc, modelName(model), effort, ...rest].filter(Boolean).join(' · ');
     if (away) return `<span class="app-mark run-chat off" aria-disabled="true" data-tip="${esc(tip + '\n' + t('board.chatOnlyThere', pcName))}">${logo}</span>`;
+    if (noGrok) return `<span class="app-mark run-chat off" aria-disabled="true" data-tip="${esc(tip + '\n' + t('board.noGrokHere', here.name))}">${logo}</span>`;
     return `<a class="app-mark run-chat" href="${esc(link)}" ${opens(link, webOf(url, info))} data-tip="${esc(tip)}">${logo}</a>`;
   };
   // A card's chat as its app icon beside Send (the agent's chat, or a question's), as in its past runs.

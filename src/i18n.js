@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=f72c8633';
-import vi from './lang/vi.js?v=f72c8633';
-import ja from './lang/ja.js?v=f72c8633';
-import pt from './lang/pt.js?v=f72c8633';
-import tr from './lang/tr.js?v=f72c8633';
-import ko from './lang/ko.js?v=f72c8633';
+import es from './lang/es.js?v=6e5aea05';
+import vi from './lang/vi.js?v=6e5aea05';
+import ja from './lang/ja.js?v=6e5aea05';
+import pt from './lang/pt.js?v=6e5aea05';
+import tr from './lang/tr.js?v=6e5aea05';
+import ko from './lang/ko.js?v=6e5aea05';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -353,6 +353,7 @@ const STRINGS = {
   'board.runs': L('Previous runs', 'Предыдущие запуски', '之前的运行', 'การรันก่อนหน้า'),
   'board.runParts': L((n) => `${n} starts together: the scheduled one, then answers to messages`, (n) => `Вместе ${n} ${[2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'запуска' : 'запусков'}: по расписанию и ответы на сообщения`, (n) => `共 ${n} 次启动：按计划的一次，以及回复消息`, (n) => `รวม ${n} ครั้ง: ตามกำหนดเวลา และการตอบข้อความ`),
   'board.onComputer': L((pc) => `computer ${pc}`, (pc) => `компьютер ${pc}`),
+  'board.noGrokHere': L((pc) => `Grok Bot isn't set up on ${pc}: open it on a computer that has it.`, (pc) => `Grok Bot не установлен на компьютере ${pc}: откройте его там, где он есть.`),
   'board.chatOnlyThere': L((pc) => `This conversation is on ${pc}: it opens only there.`, (pc) => `Беседа на компьютере ${pc}: открыть её можно только там.`),
   'board.question': L((n) => n ? `Question ${n}` : 'Question', (n) => n ? `Вопрос ${n}` : 'Вопрос'),
   'board.usageDay': L((n) => `Spent in 7 days: ${n}`, (n) => `Расход за неделю: ${n}`, (n) => `近 7 天消耗：${n}`, (n) => `ค่าใช้จ่าย 7 วันล่าสุด: ${n}`),
