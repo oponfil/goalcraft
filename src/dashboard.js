@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=bbbcb7e7';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=bbbcb7e7';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=bbbcb7e7';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=11b3126e';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=11b3126e';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=11b3126e';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1083,9 +1083,12 @@ ${how}` : name;
     return n === 1 ? (h ? `${mm} ${h}-23 * * *` : `${mm} * * * *`) : `${mm} ${h || '*'}/${n} * * *`;
   };
   // The schedule one rung slower (dir 1) or faster (-1); null when it is at the end or can't be read.
-  const paced = (cron, dir) => {
+  // anchor: the minute it started at before going under an hour ("30 * * * *" → every 30 min → back to
+  // :30, not :00), when it is still one of its minutes.
+  const paced = (cron, dir, anchor = null) => {
     const p = paceOf(cron);
     if (!p) return null;
+    if (p.step < 60 && anchor != null && (anchor - p.start % 60) % p.step === 0) p.start = p.start - p.start % 60 + anchor;
     const i = PACES.indexOf(p.step);
     const to = i >= 0 ? PACES[i + dir] : dir > 0 ? PACES.find(x => x > p.step) : PACES.findLast(x => x < p.step);
     return to ? paceCron({ ...p, step: to }) : null;
@@ -1096,10 +1099,10 @@ ${how}` : name;
     if (sub?.step === 10080) return t('launch.weekly', new Intl.DateTimeFormat(lang, { weekday: 'long' }).format(new Date(2024, 0, 7 + sub.dow)),
       `${Math.floor(sub.start / 60)}:${String(sub.start % 60).padStart(2, '0')}`);
     if (sub && sub.step < 60) {
-      const h = Math.floor(sub.start / 60), words = t('launch.everyMin', sub.step), mm = n => String(n).padStart(2, '0');
-      if (!h && (sub.last ?? 23) === 23) return words;
-      const from = `${words} ${t('launch.from', `${h}:${mm(sub.start % 60)}`)}`;
-      return (sub.last ?? 23) === 23 ? from : `${from} – ${sub.last}:${mm(60 - sub.step + sub.start % sub.step)}`;
+      const h = Math.floor(sub.start / 60), last = sub.last ?? 23, mins = [];
+      for (let x = sub.start % sub.step; x < 60; x += sub.step) mins.push(':' + String(x).padStart(2, '0'));
+      const words = t('launch.everyMin', sub.step, mins.join(', '));
+      return last < 23 ? `${words}, ${h}:00–${last + 1}:00` : h ? `${words} ${t('launch.from', `${h}:00`)}` : words;
     }
     const m = /^(\d{1,2}) (\*|\d{1,2}(?:-\d{1,2})?)(?:\/(\d{1,2}))? \* \* \*$/.exec(cron || '');
     const all = m?.[2] === '*', [from, to] = all ? [0] : (m?.[2].split('-') ?? []);
@@ -1221,7 +1224,8 @@ ${how}` : name;
     // The field shows the schedule in words ("every hour at :30") or, with cron pressed, as its cron;
     // left as it is, it stays that schedule. Slower and Faster step it along PACES and save it at once;
     // their tips say what it becomes.
-    let cur = l.schedule, asCron = false;
+    const minuteOf = c => { const p = paceOf(c); return p ? p.start % 60 : null; };
+    let cur = l.schedule, asCron = false, anchor = minuteOf(cur);
     try { asCron = localStorage.getItem('goalcraft-cron') === '1'; } catch {}
     const times = box.querySelector('.l-times'), cronBtn = box.querySelector('.l-cron');
     const shown = c => !c ? '' : asCron ? c : scheduleWords(c);
@@ -1239,7 +1243,7 @@ ${how}` : name;
     });
     const paceTips = () => {
       for (const [cls, dir] of [['.l-slower', 1], ['.l-faster', -1]]) {
-        const next = paced(cur, dir), b = box.querySelector(cls);
+        const next = paced(cur, dir, anchor), b = box.querySelector(cls);
         b.dataset.tip = !cur || !paceOf(cur) ? t('launch.paceNone') : next ? scheduleWords(next) : t(dir > 0 ? 'launch.slowest' : 'launch.fastest');
       }
     };
@@ -1249,7 +1253,8 @@ ${how}` : name;
       const typed = times.value.trim();
       const base = !typed ? null : cur && typed === shown(cur) ? cur : cronOf(typed);
       if (!base || !paceOf(base)) return say(t('launch.paceNone'));
-      const next = paced(base, dir);
+      if (base !== cur) anchor = minuteOf(base);
+      const next = paced(base, dir, anchor);
       if (!next) return say(t(dir > 0 ? 'launch.slowest' : 'launch.fastest'));
       cur = next; times.value = shown(cur); paceTips(); save();
     });
@@ -1308,6 +1313,10 @@ ${how}` : name;
       const schedule = !text ? null : cur && text === shown(cur) ? cur : cronOf(text);
       if (text.trim() && !schedule) return say(t('launch.badTimes'));
       if (schedule && cronMinGap(schedule) < MIN_GAP) return say(t('launch.tooOften', MIN_GAP));
+      // What the field holds is the schedule from now on, though its save is still on its way: a press
+      // of Slower meanwhile steps on from it (a save coming back later used to set it back, and the
+      // field's words then read as no schedule at all).
+      if (schedule !== cur) { if (schedule) anchor = minuteOf(schedule); cur = schedule; paceTips(); }
       // Those of apps the main computer doesn't have stay as they are, in their places.
       const executors = merged(l.executors, [...list.querySelectorAll('.ex-row:not(.missing)')].map(read));
       if (!executors.some(x => x.enabled)) return say(t('launch.noExecutors'));
@@ -1319,7 +1328,6 @@ ${how}` : name;
       const error = await opts.onLaunch(a, patch, executors);
       if (!error) {
         Object.assign(l, patch, { executors });
-        cur = schedule; paceTips();
         box.querySelector('.l-title').textContent = launchTitle(l.schedule_on, l.schedule);
       }
       // Saved as it changes: only what went wrong is said.

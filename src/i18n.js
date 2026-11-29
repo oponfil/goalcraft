@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=bbbcb7e7';
-import vi from './lang/vi.js?v=bbbcb7e7';
-import ja from './lang/ja.js?v=bbbcb7e7';
-import pt from './lang/pt.js?v=bbbcb7e7';
-import tr from './lang/tr.js?v=bbbcb7e7';
-import ko from './lang/ko.js?v=bbbcb7e7';
+import es from './lang/es.js?v=11b3126e';
+import vi from './lang/vi.js?v=11b3126e';
+import ja from './lang/ja.js?v=11b3126e';
+import pt from './lang/pt.js?v=11b3126e';
+import tr from './lang/tr.js?v=11b3126e';
+import ko from './lang/ko.js?v=11b3126e';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -453,7 +453,7 @@ const STRINGS = {
   'launch.hourly': L(mm => `every hour at :${mm}`, mm => `каждый час в :${mm}`),
   'launch.hourlyFrom': L(at => `every hour from ${at}`, at => `каждый час с ${at}`),
   'launch.from': L(at => `from ${at}`, at => `с ${at}`),
-  'launch.everyMin': L(n => `every ${n} min`, n => `каждые ${n} мин`),
+  'launch.everyMin': L((n, at) => `every ${n} min at ${at}`, (n, at) => `каждые ${n} мин в ${at}`),
   'launch.slower': L('Slower', 'Реже'),
   'launch.faster': L('Faster', 'Чаще'),
   'launch.slowest': L('Already once a week: no slower', 'Уже раз в неделю: реже нельзя'),
