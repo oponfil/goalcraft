@@ -1,6 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=88af0f4c';
-import { cronNext } from './cron.js?v=88af0f4c';
+import { supabase } from './auth.js?v=4d6acb5b';
+import { cronNext } from './cron.js?v=4d6acb5b';
+import { runStart, runsIn } from './runs.js?v=4d6acb5b';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -177,13 +178,12 @@ function kinds(rows) {
 
 // The last week's runs of one agent added up: tokens, cost at API prices (when every run has one) and
 // the plan's limit as its app last logged it (Codex). Its runs as its card lists them, where Goalcraft
-// starts it: on a schedule, its starts on it and its Run nows (the answers to messages in between are
-// part of them, in their cost); without one, every start. Else every record the wake script sent (an
-// answer in a run's conversation is a record of its own: a run's cost was its records', $1.43 for the
-// job search's supervisor, whose runs cost $6-30 each).
+// starts it (see runStart: what came back to a run is in its cost). Else every record the wake script
+// sent (an answer in a run's conversation is a record of its own: a run's cost was its records', $1.43
+// for the job search's supervisor, whose runs cost $6-30 each).
 function dayUsage(rows, starts, scheduled) {
   if (!rows.length) return null;
-  const runs = (scheduled && starts?.runs) || starts?.all;
+  const runs = starts && runsIn(starts.byReason, scheduled);
   return {
     runs: runs || rows.length,
     priced: runs || rows.filter(r => r.cost_usd != null).length,  // the runs the cost is of (for its average)
@@ -201,9 +201,23 @@ function dayUsage(rows, starts, scheduled) {
 let limits = {};
 // A role's starts not over yet, by "funnel id|agent" (see loadFunnels).
 let openStarts = new Map();
-// A role's starts over the last week, by "funnel id|agent": all of them, and its runs (on the schedule or
-// Run now), so its card's cost a run is a run's with its answers (see dayUsage).
+// A role's starts over the last week, by "funnel id|agent": by why each was made and by app (see runStart),
+// so its card's cost a run is a run's with what came back to it (see dayUsage).
 let weekStarts = new Map();
+
+
+// A week's starts of a role added up (see weekStarts, launchCounts): every one, and by reason and app.
+const countStarts = rows => {
+  const out = new Map();
+  for (const l of rows) {
+    const k = `${l.funnel_id}|${l.agent}`, x = out.get(k) ?? { all: 0, byReason: {}, apps: {} };
+    x.all++;
+    x.byReason[l.reason] = (x.byReason[l.reason] ?? 0) + 1;
+    if (l.app) (x.apps[l.app] ??= {})[l.reason] = (x.apps[l.app][l.reason] ?? 0) + 1;
+    out.set(k, x);
+  }
+  return out;
+};
 // The services Goalcraft supports (Kimi no longer): the spending card shows only theirs.
 const SUPPORTED = new Set(['claude', 'codex', 'antigravity', 'grok']);
 // Claude gives whole percents: wait until enough has been spent for the rate to mean something;
@@ -285,19 +299,12 @@ export async function loadFunnels() {
     // The starts not over yet: waiting their turn, or taken by a computer.
     supabase.from('role_launches').select('funnel_id, agent, reason, claimed_at, started_at, computer').is('ended_at', null),
     // The week's starts (see weekStarts).
-    all(() => supabase.from('role_launches').select('funnel_id, agent, reason').not('started_at', 'is', null)
+    all(() => supabase.from('role_launches').select('funnel_id, agent, reason, app').not('started_at', 'is', null)
       .gte('started_at', new Date(now - 7 * DAY).toISOString()).order('started_at')),
   ]);
   if (funnels.error) throw funnels.error;
   openStarts = new Map();
-  if (!started.error) {
-    weekStarts = new Map();
-    for (const l of started.data) {
-      const k = `${l.funnel_id}|${l.agent}`, x = weekStarts.get(k) ?? { all: 0, runs: 0 };
-      x.all++; if (['schedule', 'manual'].includes(l.reason)) x.runs++;
-      weekStarts.set(k, x);
-    }
-  }
+  if (!started.error) weekStarts = countStarts(started.data);
   for (const l of opened.data ?? []) openStarts.set(`${l.funnel_id}|${l.agent}`, [...(openStarts.get(`${l.funnel_id}|${l.agent}`) ?? []), l]);
   computers = new Map((keys.data ?? []).map(k => [k.id, { name: k.computer, os: k.os }]));
   // The run each open chat (an agent's, a question's) was worked in: its app, model, effort and computer,
@@ -394,19 +401,8 @@ export async function launchCounts() {
   const { data, error } = await all(() => supabase.from('role_launches').select('funnel_id, agent, reason, app')
     .not('started_at', 'is', null).gte('started_at', new Date(Date.now() - 7 * DAY).toISOString()).order('started_at'));
   if (error) throw error;
-  const out = new Map();
-  for (const l of data) {
-    // all: every start; other: those not on the schedule; runs: the runs as the card counts them (a start
-    // on the schedule or Run now; the answers to messages in between are part of one), each by app.
-    const k = `${l.funnel_id}|${l.agent}`, x = out.get(k) ?? { all: 0, other: 0, runs: 0, manual: 0, apps: {}, runApps: {} };
-    x.all++;
-    if (l.reason !== 'schedule') x.other++;
-    if (l.reason === 'manual') x.manual++;
-    if (l.app) x.apps[l.app] = (x.apps[l.app] ?? 0) + 1;
-    if (['schedule', 'manual'].includes(l.reason)) { x.runs++; if (l.app) x.runApps[l.app] = (x.runApps[l.app] ?? 0) + 1; }
-    out.set(k, x);
-  }
-  return out;
+  // Every start, and by why it was made and by app: its runs, as the card counts them, by runsIn.
+  return countStarts(data);
 }
 
 // When the first run was spent (null for none): which periods the spending card offers, before the
@@ -437,19 +433,23 @@ export async function runs(a) {
     .order('started_at', { ascending: false }));
   if (error) throw error;
   if (!data.length) return data;
-  // One run of a scheduled role is its start on the schedule (or Run now) and everything it did until
-  // the next one: the short runs that answered a message or the person's answer, and the person's own
-  // talk in its chat, are part of it. It shows from that start, with their time, items and cost added up,
-  // the last word said, and the start's own chat. A role with no schedule: each run on its own.
-  // A run in a conversation an earlier run worked in (the person wrote there, in its app) belongs to
+  // One run is a start that is a run of its own (see runStart: on the schedule, Run now; without a
+  // schedule, a message too) and what came back to it: the short starts for the person's answer to its
+  // question or another agent's reply to what it wrote, the messages until the next run of a role on a
+  // schedule, and the person's own talk in its chat. It shows from that start, with their time, items
+  // and cost added up, the last word said, and the start's own chat. The same for every role.
+  // A part in a conversation an earlier run worked in (the person wrote there, in its app) belongs to
   // that run, however late: with a new conversation every start, the old one's talk is the old run's.
-  // Others (a start that answered a message, in a conversation of its own) belong to the run going then.
-  // With one conversation for all starts, that is the run going then too.
-  const scheduled = a.launch?.schedule && a.launch?.schedule_on;
+  // Others belong to the run going then; with one conversation for all starts, that is the run going then
+  // too. Runs Goalcraft didn't start (the person's talk, the app's own scheduled tasks): of a role on a
+  // schedule, part of the run whose conversation it is or the one going then; without one, each its own
+  // (one conversation may hold all its runs).
+  const scheduled = !!(a.launch?.schedule && a.launch?.schedule_on);
   const chatId = url => (url && (url.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0] ?? url)) || null;
   const groups = [], byChat = new Map();
   for (const r of [...data].reverse()) {
-    const starts = !scheduled || ['schedule', 'manual'].includes(r.launch?.reason) || !groups.length;
+    const reason = r.launch?.reason;
+    const starts = !groups.length || (reason != null ? runStart(reason, scheduled) : !scheduled);
     // The run going then: only one Goalcraft started (runs from before it started the role, as the
     // app's own scheduled tasks, stand on their own).
     const going = groups[groups.length - 1], goingOurs = going?.[0]?.launch;

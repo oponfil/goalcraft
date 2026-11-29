@@ -1,9 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=88af0f4c';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=88af0f4c';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=88af0f4c';
-import { cronCount, cronTimes } from './cron.js?v=88af0f4c';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=4d6acb5b';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=4d6acb5b';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=4d6acb5b';
+import { cronCount, cronTimes } from './cron.js?v=4d6acb5b';
+import { runsIn } from './runs.js?v=4d6acb5b';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -544,18 +545,18 @@ export function mountDashboard(funnels, opts = {}) {
       if (r.limit != null) { const y = x.q.get(r.quota) ?? { pct: 0, n: 0 }; y.pct += r.limit; y.n++; x.q.set(r.quota, y); }
       roles.set(k, x);
     }
-    // A run is counted as the agent's card counts it. A role on a schedule: a start on the schedule or Run
-    // now, the answers to messages until the next one part of it (they go on in its conversation), so a
-    // run's $ and share of a quota hold its answers'. A role without one: every start Goalcraft made. A run's
-    // share of a quota is the role's week on it over its runs on that app; with no starts of Goalcraft's,
+    // A run is counted as the agent's card counts it (see runStart: what came back to it, the answers to
+    // its questions and the replies to what it wrote, and on a schedule the messages until the next run,
+    // are part of it), so a run's $ and share of a quota hold theirs. A run's share of a quota is the
+    // role's week on it over its runs on that app; with no starts of Goalcraft's,
     // over its records there (an app may log several a run, as Grok Bot does by the hour). A role that hasn't
     // run on that app takes an average run there, of all the roles that have: not its own run in $ at that
     // quota's % per $ (a Claude Opus run's $5 came to 10% of Codex's week a run, where its runs took 0.2% of
     // Claude's, and the forecast of every quota it might go to soared).
     const onSchedule = new Map();
     for (const f of scene.funnels) for (const a of [...(f.workers ?? []), f.supervisor].filter(Boolean)) onSchedule.set(`${f.id ?? f.title}|${a.agent}`, !!(a.launch?.schedule && a.launch.schedule_on));
-    const runCount = k => { const c = launchCounts?.get(k); return c && (onSchedule.get(k) ? c.runs : c.all); };
-    const runsOn = (k, quota, y) => { const c = launchCounts?.get(k), app = quota.split(':')[0]; return (c && (onSchedule.get(k) ? c.runApps?.[app] : c.apps[app])) || y.n; };
+    const runCount = k => { const c = launchCounts?.get(k); return c && runsIn(c.byReason, onSchedule.get(k)); };
+    const runsOn = (k, quota, y) => { const c = launchCounts?.get(k); return (c && runsIn(c.apps?.[quota.split(':')[0]], onSchedule.get(k))) || y.n; };
     const runUsd = k => { const x = roles.get(k); return x ? x.usd / (runCount(k) || x.runs) : 0; };
     const typical = new Map();
     for (const [k, x] of roles) for (const [quota, y] of x.q) {
@@ -579,11 +580,11 @@ export function mountDashboard(funnels, opts = {}) {
       const scheduled = !!(l?.schedule && l.schedule_on), tz = l?.time_zone ?? 'Asia/Ho_Chi_Minh';
       if (!scheduled && a.state === 'pause') continue;
       const times = scheduled ? cronTimes(l.schedule, tz, now, until) : [];
-      // The rest at last week's pace: on a schedule, its Run nows (its answers are in its runs); without
-      // one, its starts then that weren't on a schedule (one it had then isn't counted again); a role
-      // Goalcraft didn't start, all its runs.
+      // The rest at last week's pace: its runs then that weren't on a schedule (Run now; without one, the
+      // messages to it too; a schedule it had then isn't counted again); a role Goalcraft didn't start,
+      // all its runs.
       const c = launchCounts?.get(k);
-      const extra = (c ? (scheduled ? c.manual ?? 0 : c.other) : scheduled ? Math.max(0, (x?.runs ?? 0) - cronCount(l.schedule, tz, now - WEEK, now)) : x?.runs ?? 0) / WEEK;
+      const extra = (c ? runsIn(c.byReason, scheduled) - (c.byReason.schedule ?? 0) : scheduled ? Math.max(0, (x?.runs ?? 0) - cronCount(l.schedule, tz, now - WEEK, now)) : x?.runs ?? 0) / WEEK;
       const name = `${f.title} · ${a.agent}`;
       for (const t of times) runs.push({ t, k, l, exs, name, sched: true });
       if (extra > 0) for (let t = now + 0.5 / extra; t <= until; t += 1 / extra) runs.push({ t, k, l, exs, name, sched: false });

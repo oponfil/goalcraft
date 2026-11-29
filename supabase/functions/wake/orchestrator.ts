@@ -95,7 +95,7 @@ export function noteLink(url: string): string {
 export function prompt(role: Row, funnel: Row, presence: Row | null, ex: Row, reason: string) {
   const zone = presence?.zone == null ? '"supervisor"' : String(presence.zone)
   const name = presence?.display_name ? ` ("${presence.display_name}")` : ''
-  const why = { schedule: 'a scheduled run', message: 'a message for you', answer: 'the person answered your question', manual: 'the person pressed Run now' }[reason] ?? 'a run'
+  const why = { schedule: 'a scheduled run', message: 'a message for you', answer: 'the person answered your question', reply: 'another agent replied to your message', manual: 'the person pressed Run now' }[reason] ?? 'a run'
   const scheduled = role.schedule && role.schedule_on
   const lines = [
     `Goalcraft starts you for ${why}. You are the role "${role.agent}"${name} of the funnel "${funnel.title}" (funnel_id ${funnel.key}) in Goalcraft, zone ${zone}.`,
@@ -248,11 +248,14 @@ export async function dispatch(admin: any, user: string, key: Row) {
         if (these.msgs.length) await admin.from('agent_messages').update({ woken_at: t }).in('id', these.msgs.map((m: Row) => m.id))
         if (these.ans.length) await admin.from('questions').update({ woken_at: t }).in('id', these.ans.map((a: Row) => a.id))
         if (these.reps.length) await admin.from('agent_messages').update({ reply_woken_at: t }).in('id', these.reps.map((m: Row) => m.id))
-        if (!pick) due = { reason: these.msgs.length ? 'message' : 'answer', at: now }
+        // Why: the person's answer, else a message to it, else another agent's reply to what it wrote (an
+        // answer and a reply are part of the run that asked; a message, without a schedule, a run of its own).
+        const reason = these.ans.length ? 'answer' : these.msgs.length ? 'message' : 'reply'
+        if (!pick) due = { reason, at: now }
         else if (chatApp(pick) && mine.some((e: Row) => e.enabled && e.app === chatApp(pick))) {
           const asked = these.ans.find((a: Row) => a.chat_url === pick)
           chat = { chat_url: pick, chat_computer: asked?.computer ?? await chatPc(admin, role.funnel_id, role.agent, pick) }
-          due = { reason: these.ans.length ? 'answer' : 'message', at: now }
+          due = { reason, at: now }
         }
         // A conversation the script can't go on in (Antigravity), or on an app off for the role: nothing
         // starts, and the role's next run reads it.
