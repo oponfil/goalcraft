@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=11b3126e';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=11b3126e';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=11b3126e';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=55476ebc';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=55476ebc';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=55476ebc';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1111,6 +1111,51 @@ ${how}` : name;
     const words = step > 1 ? t('launch.everyH', step, `${+from}:${mm}`) : +from ? t('launch.hourlyFrom', `${+from}:${mm}`) : t('launch.hourly', mm);
     return to === undefined || +to === 23 ? words : `${words} – ${+to}:${mm}`;
   };
+  // The schedule as the person wrote it in words, as scheduleWords writes them in their language ("every
+  // hour at :30", "every 2 h from 9:00 – 18:00", "every 30 min at :00, :30, 10:00–22:00", "weekly:
+  // Monday, 9:00"), back to its cron; then times ("9:00, 18:00") or a cron. null for anything else.
+  const readSchedule = text => {
+    const s = text.trim().replace(/\s+/g, ' ');
+    const cron = cronOf(s);
+    if (cron || !s) return cron;
+    const time = x => { const m = /^(\d{1,2}):(\d{2})$/.exec(x.trim()); return m && +m[1] < 24 && +m[2] < 60 ? [+m[1], +m[2]] : null; };
+    const TO = '(?:\\s*[–—-]\\s*(\\d{1,2}:\\d{2}))?';
+    // A template with its arguments as marks: its text, the marks turned into captures.
+    const match = (key, n, tail = '') => {
+      const marks = ['\u0001', '\u0002'].slice(0, n), src = t(key, ...marks);
+      const re = src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:?\u0001|\u0002/g, x => (x.startsWith(':') ? ':?' : '') + '(.+?)');
+      return new RegExp(`^${re}${tail}$`, 'iu').exec(s);
+    };
+    let m;
+    if ((m = match('launch.hourly', 1, TO))) {
+      const mm = +m[1], to = m[2] && time(m[2]);
+      if (!/^\d{1,2}$/.test(m[1]) || mm > 59 || (m[2] && !to)) return null;
+      return to ? `${mm} 0-${to[0]} * * *` : `${mm} * * * *`;
+    }
+    if ((m = match('launch.hourlyFrom', 1, TO))) {
+      const at = time(m[1]), to = m[2] && time(m[2]);
+      return at && (!m[2] || to) ? `${at[1]} ${at[0]}-${to ? to[0] : 23} * * *` : null;
+    }
+    if ((m = match('launch.everyH', 2, TO))) {
+      const n = +m[1], at = time(m[2]), to = m[3] && time(m[3]);
+      if (!/^\d{1,2}$/.test(m[1]) || n < 1 || n > 23 || !at || (m[3] && !to)) return null;
+      return to ? `${at[1]} ${at[0]}-${to[0]}/${n} * * *` : `${at[1]} ${at[0] || '*'}/${n} * * *`;
+    }
+    if ((m = match('launch.weekly', 2))) {
+      const day = m[1].trim().toLowerCase(), at = time(m[2]);
+      const dow = [0, 1, 2, 3, 4, 5, 6].find(d => ['long', 'short'].some(w => new Intl.DateTimeFormat(lang, { weekday: w }).format(new Date(2024, 0, 7 + d)).toLowerCase().replace('.', '') === day.replace('.', '')));
+      return dow != null && at ? `${at[1]} ${at[0]} * * ${dow}` : null;
+    }
+    if ((m = match('launch.everyMin', 2, '(.*)'))) {
+      // Its minutes (":00, :30"), then maybe the hours it keeps to ("10:00–22:00", or "from 10:00").
+      const rest = m[2] + m[3], mins = [...rest.matchAll(/(?<!\d):(\d{2})\b/g)].map(x => +x[1]);
+      const hours = [...rest.matchAll(/(\d{1,2}):\d{2}/g)].map(x => +x[1]);
+      if (!mins.length || mins.some(x => x > 59) || hours.some(x => x > 24)) return null;
+      const h = hours.length > 1 ? `${hours[0]}-${hours[1] - 1}` : hours.length ? `${hours[0]}-23` : '*';
+      return `${[...new Set(mins)].sort((a, b) => a - b).join(',')} ${h} * * *`;
+    }
+    return null;
+  };
   // An executor's mark: its app's logo, with the app, model and effort on hover.
   // A model as people call it: claude-opus-5-5 is Claude Opus 5.5; other apps' names are as they are.
   const modelName = m => m?.replace(/^claude-([a-z]+)-(\d+)-(\d+)$/, (_, n, a, b) => `Claude ${n[0].toUpperCase()}${n.slice(1)} ${a}.${b}`) ?? m;
@@ -1235,7 +1280,7 @@ ${how}` : name;
     cronBtn.addEventListener('click', e => {
       e.stopPropagation();
       // What was typed and not saved yet goes along: shown the other way once it reads as a schedule.
-      const typed = times.value.trim(), c = !typed ? null : cur && typed === shown(cur) ? cur : cronOf(typed);
+      const typed = times.value.trim(), c = !typed ? null : cur && typed === shown(cur) ? cur : readSchedule(typed);
       asCron = !asCron;
       try { localStorage.setItem('goalcraft-cron', asCron ? '1' : '0'); } catch {}
       showCron();
@@ -1245,17 +1290,19 @@ ${how}` : name;
       for (const [cls, dir] of [['.l-slower', 1], ['.l-faster', -1]]) {
         const next = paced(cur, dir, anchor), b = box.querySelector(cls);
         b.dataset.tip = !cur || !paceOf(cur) ? t('launch.paceNone') : next ? scheduleWords(next) : t(dir > 0 ? 'launch.slowest' : 'launch.fastest');
+        // No step further that way: grey, its tip says why (not disabled, so the tip still shows).
+        b.classList.toggle('off', !next); b.setAttribute('aria-disabled', String(!next));
       }
     };
     paceTips();
     for (const [cls, dir] of [['.l-slower', 1], ['.l-faster', -1]]) box.querySelector(cls).addEventListener('click', e => {
       e.stopPropagation();
       const typed = times.value.trim();
-      const base = !typed ? null : cur && typed === shown(cur) ? cur : cronOf(typed);
-      if (!base || !paceOf(base)) return say(t('launch.paceNone'));
+      const base = !typed ? null : cur && typed === shown(cur) ? cur : readSchedule(typed);
+      if (!base || !paceOf(base)) return;
       if (base !== cur) anchor = minuteOf(base);
       const next = paced(base, dir, anchor);
-      if (!next) return say(t(dir > 0 ? 'launch.slowest' : 'launch.fastest'));
+      if (!next) return;
       cur = next; times.value = shown(cur); paceTips(); save();
     });
     // Another Antigravity model: the efforts it has, the one picked kept when it has it too.
@@ -1310,7 +1357,7 @@ ${how}` : name;
     box.addEventListener('change', save);
     const saveNow = async () => {
       const on = box.querySelector('.l-on').checked, text = box.querySelector('.l-times').value.trim();
-      const schedule = !text ? null : cur && text === shown(cur) ? cur : cronOf(text);
+      const schedule = !text ? null : cur && text === shown(cur) ? cur : readSchedule(text);
       if (text.trim() && !schedule) return say(t('launch.badTimes'));
       if (schedule && cronMinGap(schedule) < MIN_GAP) return say(t('launch.tooOften', MIN_GAP));
       // What the field holds is the schedule from now on, though its save is still on its way: a press

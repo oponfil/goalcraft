@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=11b3126e';
-import vi from './lang/vi.js?v=11b3126e';
-import ja from './lang/ja.js?v=11b3126e';
-import pt from './lang/pt.js?v=11b3126e';
-import tr from './lang/tr.js?v=11b3126e';
-import ko from './lang/ko.js?v=11b3126e';
+import es from './lang/es.js?v=55476ebc';
+import vi from './lang/vi.js?v=55476ebc';
+import ja from './lang/ja.js?v=55476ebc';
+import pt from './lang/pt.js?v=55476ebc';
+import tr from './lang/tr.js?v=55476ebc';
+import ko from './lang/ko.js?v=55476ebc';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -466,7 +466,7 @@ const STRINGS = {
   'launch.guideTip': L('Open the prompt for the agent: what the role does on every run. Each run starts by reading it.', 'Открыть промпт для агента: что роль делает на каждом запуске. Агент читает его в начале каждого запуска.'),
   'launch.schedule': L('On schedule', 'По расписанию'),
   'launch.scheduleTip': L('On: the role runs at these times, and what its agent says about its next run is ignored.\nOff: its agent says when it wakes up; if it names no time, the role is on pause.', 'Включено: роль запускается в это время, а то, когда агент сам хочет проснуться, не учитывается.\nВыключено: агент сам говорит, когда проснуться; не назвал время — роль на паузе.'),
-  'launch.times': L('Times, e.g. 9:00, 18:00 (or a cron)', 'Время, например 9:00, 18:00 (или cron)'),
+  'launch.times': L('every hour at :30, or 9:00, 18:00', 'каждый час в :30 или 9:00, 18:00'),
   'launch.noSchedule': L('No schedule: the agent says when it runs next; if it names no time, the role is on pause.', 'Без расписания агент сам говорит, когда проснуться; не назвал время — роль на паузе.'),
   'launch.even': L('Evenly by the plans\' quotas', 'Равномерно по квотам'),
   'launch.inOrder': L('In order', 'По порядку'),
@@ -503,7 +503,7 @@ const STRINGS = {
   'launch.inQueue': L('Queued: it starts as soon as a computer takes it', 'В очереди: начнётся, как только его возьмёт компьютер'),
   'launch.starting': L((pc) => `Starting${pc ? ' on ' + pc : ''}`, (pc) => `Запускается${pc ? ' на ' + pc : ''}`),
   'launch.running': L('Working: it can be run again once done', 'Работает: запустить снова можно, когда закончит'),
-  'launch.badTimes': L('Write times like 9:00, 18:00 (same minutes), or a cron of five fields.', 'Напишите время вида 9:00, 18:00 (с одинаковыми минутами) или cron из пяти полей.'),
+  'launch.badTimes': L('Couldn\'t read the schedule. Write it as it was shown (every hour at :30, every 2 h from 9:00), as times (9:00, 18:00, with the same minutes) or as a cron of five fields.', 'Не понял расписание. Напишите так, как оно было показано (каждый час в :30, каждые 2 ч с 9:00), временем (9:00, 18:00, с одинаковыми минутами) или cron из пяти полей.'),
   'launch.tooOften': L((n) => `At most every ${n} minutes: a role doesn't start more often (its starts wait their turn).`, (n) => `Не чаще раза в ${n} минут: чаще роль не запускается (запуски ждут своей очереди).`),
   'launch.noExecutors': L('Turn on at least one executor.', 'Включите хотя бы одного исполнителя.'),
   'launch.notStarted': L('did not start', 'не начал'),
