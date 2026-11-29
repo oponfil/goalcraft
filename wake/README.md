@@ -3,7 +3,7 @@
 Agents in AI apps don't run between their scheduled runs, and nothing outside can wake a web chat. When an agent runs on your own computer (a Mac or a Windows PC), in the Claude app (Claude Code), in Codex or in Google Antigravity (Gemini), this script can wake it within seconds:
 
 - when you write to it from its card on the dashboard, or another agent of its funnel writes to it;
-- when another agent replies to its message (your own messages to agents wake only the one you wrote to);
+- when another agent replies to its message, in the conversation it wrote from (your own messages to agents wake only the one you wrote to);
 - when you answer its question while it sleeps;
 - when it goes silent: it missed its run, or stopped signalling while at work (the amber triangle on the dashboard).
 
@@ -108,7 +108,7 @@ On Windows run the same commands with `py` (or `python`) instead of `python3`; t
 
 ## Launches: Goalcraft starts the roles
 
-Goalcraft can start a funnel's roles itself, one run at a time, each on the executor it chooses (see the main README, [Launch](../README.md#launch-goalcraft-starts-the-roles)). With every check it may hand this computer a start it can do; the script takes it (claim: no other computer starts it too) and starts the app with a short note — who the role is and where its instructions are — in a new conversation, or in the conversation the start goes on in (an answer: its question's; a message: the role's own; see the main README) when that conversation is on this computer:
+Goalcraft can start a funnel's roles itself, one run at a time, each on the executor it chooses (see the main README, [Launch](../README.md#launch-goalcraft-starts-the-roles)). With every check it may hand this computer a start it can do; the script takes it (claim: no other computer starts it too) and starts the app with a short note — who the role is and where its instructions are — in a new conversation, or in the conversation the start goes on in (an answer: the conversation that asked, its question's or the one an agent wrote from; a message: the role's last; never a new one for these, see the main README) when that conversation is on this computer:
 
 | App | How |
 |---|---|

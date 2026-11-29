@@ -548,7 +548,7 @@ function server(db: Db, caller: Caller) {
 
   s.registerTool('send_message', {
     title: 'Write to another agent',
-    description: 'Write to another agent of the same funnel, the supervisor or a worker: the supervisor asks a worker why it missed its run or gives it a task; a worker asks the supervisor, or tells the next stage\'s agent what it handed over. Only within one funnel. The agent reads it with get_messages (from your name) and replies in one line; you get the reply on your own next get_messages (replies). If the person runs the wake script, an agent on their computer wakes for it within seconds.',
+    description: 'Write to another agent of the same funnel, the supervisor or a worker: the supervisor asks a worker why it missed its run or gives it a task; a worker asks the supervisor, or tells the next stage\'s agent what it handed over. Only within one funnel. The agent reads it with get_messages (from your name) and replies in one line; you get the reply on your own next get_messages (replies). If the person runs the wake script, an agent on their computer wakes for it within seconds, in its last conversation, and its reply wakes you in this one.',
     inputSchema: req({
       funnel_id: funnelId,
       agent: agent.describe('You, an agent of this funnel'),
