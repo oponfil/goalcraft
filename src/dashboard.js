@@ -1,8 +1,8 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=b2faa469';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=b2faa469';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=b2faa469';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=cdd6c656';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=cdd6c656';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=cdd6c656';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -674,11 +674,23 @@ export function mountDashboard(funnels, opts = {}) {
       // used up are Claude's). Only a run with no app goes by its agent.
       const vendor = r => { const id = providerOf(r.agent, r.app ? { app: r.app } : whereOf(`${r.agent}|${r.funnel}`)) ?? r.agent, name = agentInfo(id).name; vendorId.set(name, id); return name; };
       const groupOf = r => split === 'funnel' ? r.funnel : split === 'vendor' ? vendor(r) : `${r.agent}|${r.funnel}`;
+      // An agent is its funnel and role ("Job search · supervisor"), without the service it shows now: its runs
+      // went to several (a supervisor now on Grok ran mostly on Claude before). Which ones, the tip says.
+      const role = k => { const id = k.split('|')[0], i = agentInfo(id, whereOf(k)), pre = [i.product, i.kind].find(x => x && x !== id && i.name.startsWith(x + ' · '));
+        return pre ? i.name.slice(pre.length + 3) : i.name; };
       const label = k => split === 'funnel' ? funnelOf.get(k)?.title ?? '?' : split === 'vendor' ? k
-        : `${agentInfo(k.split('|')[0], whereOf(k)).name}${spendState.funnel ? '' : ' · ' + (funnelOf.get(k.split('|').slice(1).join('|'))?.title ?? '?')}`;
+        : `${spendState.funnel ? '' : (funnelOf.get(k.split('|').slice(1).join('|'))?.title ?? '?') + ' · '}${role(k)}`;
       // Groups, the biggest first (at the bottom of each bar, first in the legend), each with its colour.
-      const totals = new Map(), runs = new Map();
-      for (const r of mine) { const k = groupOf(r); totals.set(k, (totals.get(k) || 0) + value(r)); runs.set(k, (runs.get(k) || 0) + 1); }
+      // An agent's runs and cost by service too, for its tip; its colour is the service it spent most on.
+      const totals = new Map(), runs = new Map(), byVendor = new Map();
+      for (const r of mine) {
+        const k = groupOf(r); totals.set(k, (totals.get(k) || 0) + value(r)); runs.set(k, (runs.get(k) || 0) + 1);
+        if (split !== 'agent') continue;
+        const v = vendor(r), m = byVendor.get(k) ?? new Map(), x = m.get(v) ?? { runs: 0, cost: 0 };
+        x.runs++; x.cost += value(r); m.set(v, x); byVendor.set(k, m);
+      }
+      const vendorsOf = k => [...(byVendor.get(k) ?? new Map())].sort((a, b) => b[1].cost - a[1].cost);
+      const agentTip = k => vendorsOf(k).map(([v, x]) => `${v}: ${t('spend.runs', x.runs)} · ${fmt(x.cost)}`).join('\n');
       const groups = [...totals.keys()].sort((a, b) => totals.get(b) - totals.get(a));
       // By funnel, every funnel is listed: one with no runs in the period says 0 runs, $0.
       if (split === 'funnel') for (const f of scene.funnels) {
@@ -689,7 +701,7 @@ export function mountDashboard(funnels, opts = {}) {
       // read at once: Claude orange, ChatGPT green. Funnels, a service's other agents, and a service whose
       // color another already has, take the next color of the palette not close to one in use.
       const color = new Map(), brands = [], taken = new Set();
-      const brandOf = k => split === 'funnel' ? null : split === 'vendor' ? vendorId.get(k) : providerOf(k.split('|')[0], whereOf(k)) ?? k.split('|')[0];
+      const brandOf = k => split === 'funnel' ? null : split === 'vendor' ? vendorId.get(k) : vendorId.get(vendorsOf(k)[0]?.[0]) ?? k.split('|')[0];
       for (const k of groups) {
         const b = brandOf(k) && brandColor(brandOf(k));
         if (b && !brands.some(c => near(c, b))) { color.set(k, b); brands.push(b); }
@@ -727,7 +739,7 @@ export function mountDashboard(funnels, opts = {}) {
           <div class="hist-plot">${ticks.map(v => `<b style="bottom:${(v / max) * 100}%"></b>`).join('')}
             <div class="hist-bars stacked${n > 60 ? ' dense' : ''}">${bars.map((d, i) => `<span data-tip="${esc(tipOf(d, i))}">${groups.filter(k => cells[i].get(k)).map(k => `<i style="height:${(cells[i].get(k) / max) * 100}%;background:${color.get(k)}"></i>`).join('')}</span>`).join('')}</div></div></div>
         <div class="hist-axis"><span>${esc(short.format(bars[0]))}</span><span>${esc(short.format(bars[n - 1]))}</span></div>
-        <ul class="spend-list">${groups.slice(0, 12).map(k => `<li${split === 'funnel' ? ` data-f="${esc(k)}" class="pick" data-tip="${esc(t('spend.pick'))}"` : ''}><i style="background:${color.get(k)}"></i><span class="who">${esc(label(k))}</span><span class="n">${esc(t('spend.runs', runs.get(k)))}</span><b>${esc(fmt(totals.get(k)))}</b></li>`).join('')}
+        <ul class="spend-list">${groups.slice(0, 12).map(k => `<li${split === 'funnel' ? ` data-f="${esc(k)}" class="pick" data-tip="${esc(t('spend.pick'))}"` : split === 'agent' ? ` data-tip="${esc(agentTip(k))}"` : ''}><i style="background:${color.get(k)}"></i><span class="who">${esc(label(k))}</span><span class="n">${esc(t('spend.runs', runs.get(k)))}</span><b>${esc(fmt(totals.get(k)))}</b></li>`).join('')}
           <li class="total"><i></i><span class="who">${esc(t('spend.all'))}</span><span class="n">${esc(t('spend.runs', mine.length))}</span><b>${esc(fmt(sum))}</b></li></ul>${limitsBlock(rows)}${scriptsBlock(scripts)}`;
       body.querySelector('details.limits:not(.scripts)')?.addEventListener('toggle', e => { spendState.limitsOpen = e.target.open; });
       body.querySelector('details.scripts')?.addEventListener('toggle', e => { spendState.scriptsOpen = e.target.open; });
