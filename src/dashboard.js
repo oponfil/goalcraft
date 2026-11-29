@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=0844b726';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=0844b726';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=0844b726';
-import { cronCount, cronTimes } from './cron.js?v=0844b726';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=53374d12';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=53374d12';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=53374d12';
+import { cronCount, cronTimes } from './cron.js?v=53374d12';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -533,26 +533,31 @@ export function mountDashboard(funnels, opts = {}) {
     // (answers to messages) at last week's pace; none while it is paused. Each goes to an executor by the
     // role's mode: in order the first whose quota is under the role's limit (95%), evenly the one whose
     // quota would go unused soonest; and adds what a run of this role took of that quota (its average over
-    // the last week there; on an app it hasn't run on yet, its average run in $ at that quota's % per $).
+    // the last week there; on an app it hasn't run on yet, an average run there of the roles that have).
     // 75-95% at the reset is about right; over 95% it runs short (when it runs out, on hover); under 75%
     // some is left unused, so the agents could run more often.
-    const now = Date.now(), WEEK = 7 * 864e5, HOUR = 3600e3, roles = new Map(), perUsd = new Map();
+    const now = Date.now(), WEEK = 7 * 864e5, HOUR = 3600e3, roles = new Map();
     for (const r of spent) {
       if (r.at < now - WEEK) continue;
-      const k = `${r.funnel}|${r.agent}`, x = roles.get(k) ?? { runs: 0, usd: 0, priced: 0, q: new Map() };
+      const k = `${r.funnel}|${r.agent}`, x = roles.get(k) ?? { runs: 0, q: new Map() };
       x.runs++;
-      if (r.cost != null) { x.usd += r.cost; x.priced++; }
       if (r.limit != null) { const y = x.q.get(r.quota) ?? { pct: 0, n: 0 }; y.pct += r.limit; y.n++; x.q.set(r.quota, y); }
       roles.set(k, x);
-      if (r.limit != null && r.cost) { const z = perUsd.get(r.quota) ?? { pct: 0, usd: 0 }; z.pct += r.limit; z.usd += r.cost; perUsd.set(r.quota, z); }
     }
     // A run is a start Goalcraft made, where the role has them (an app may log several records a run, as
     // Grok Bot does by the hour): a run's share of a quota is the role's week on it over its starts on that
-    // app; its run in $, its week's cost over all its starts.
+    // app. A role that hasn't run on that app takes an average run there, of all the roles that have: not its
+    // own run in $ at that quota's % per $ (a Claude Opus run's $5 came to 10% of Codex's week a run, where
+    // its runs took 0.2% of Claude's, and the forecast of every quota it might go to soared).
+    const runsOn = (k, quota, y) => launchCounts?.get(k)?.apps[quota.split(':')[0]] || y.n;
+    const typical = new Map();
+    for (const [k, x] of roles) for (const [quota, y] of x.q) {
+      const z = typical.get(quota) ?? { pct: 0, runs: 0 };
+      z.pct += y.pct; z.runs += runsOn(k, quota, y); typical.set(quota, z);
+    }
     const perRun = (k, quota) => {
-      const x = roles.get(k), y = x?.q.get(quota), z = perUsd.get(quota), c = launchCounts?.get(k), on = c?.apps[quota.split(':')[0]];
-      if (y?.n) return y.pct / (on || y.n);
-      return x?.priced && z?.usd ? (x.usd / (c?.all || x.priced)) * z.pct / z.usd : 0;
+      const y = roles.get(k)?.q.get(quota), z = typical.get(quota);
+      return y?.n ? y.pct / runsOn(k, quota, y) : z?.runs ? z.pct / z.runs : 0;
     };
     const quotaKey = ex => (ex.app === 'antigravity' ? `antigravity:${/^(gemini|orchestrator)/i.test(ex.model || '') ? 'gemini' : 'claude-gpt'}` : ex.app);
     // Each limit as it goes: used now, its next reset; at it, where it got to and when it passed 100%.
