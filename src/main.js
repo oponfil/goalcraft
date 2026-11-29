@@ -1,7 +1,7 @@
 // The demo: made-up funnels from src/data.js, with time running fast.
-import { FUNNELS, SUP_RUNS } from './data.js?v=77fdb72f';
-import { mountDashboard } from './dashboard.js?v=77fdb72f';
-import { t } from './i18n.js?v=77fdb72f';
+import { FUNNELS, SUP_RUNS } from './data.js?v=e1f39545';
+import { mountDashboard } from './dashboard.js?v=e1f39545';
+import { t } from './i18n.js?v=e1f39545';
 
 mountDashboard(FUNNELS, {
   clock: scene => t('demo.clock', Math.floor(scene.days) + 1),

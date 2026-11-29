@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=77fdb72f';
-import { cronNext } from './cron.js?v=77fdb72f';
-import { runStart, runsIn } from './runs.js?v=77fdb72f';
+import { supabase } from './auth.js?v=e1f39545';
+import { cronNext } from './cron.js?v=e1f39545';
+import { runStart, runsIn } from './runs.js?v=e1f39545';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -243,10 +243,11 @@ function limitRate(rows, min = { usd: Infinity, pct: Infinity }) {
   }
   const last = rows[rows.length - 1];
   // With the cost since the window began (Antigravity, whose percent is exact): the used percent over it,
-  // from the newest reading of this window by a computer whose runs cost something (another computer
-  // reads the same quota, but with none of those runs it can't tell their cost).
+  // from the reading of this window with the most cost, the computer where most of it was spent (another
+  // computer reads the same quota, with only its own few runs' cost: its newest reading set the rate at
+  // 75% over $1.63, 46% a $ where it was 0.96%, every other ten minutes, and the forecast to 121%).
   const same = r => r.week_resets_at && last?.week_resets_at && Math.abs(Date.parse(r.week_resets_at) - Date.parse(last.week_resets_at)) < 3600e3;
-  const ref = rows.findLast(r => Number(r.window_cost_usd) > 0.5 && same(r));
+  const ref = rows.filter(r => Number(r.window_cost_usd) > 0.5 && same(r)).reduce((m, r) => (!m || Number(r.window_cost_usd) >= Number(m.window_cost_usd) ? r : m), null);
   const windowRate = ref && Number(ref.week_percent) >= min.pct ? Number(ref.week_percent) / Number(ref.window_cost_usd) : null;
   // Used now: the most of this window's readings in the last half hour (a reading behind the others,
   // from an app that answered with an old figure, doesn't pull it back). Only those: a limit can be
