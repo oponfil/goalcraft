@@ -1,9 +1,9 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=f616ae07';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=f616ae07';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=f616ae07';
-import { cronCount } from './cron.js?v=f616ae07';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=8d5fe872';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=8d5fe872';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=8d5fe872';
+import { cronCount } from './cron.js?v=8d5fe872';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1462,13 +1462,14 @@ ${how}` : name;
   // The last week's spending, in dollars at API prices (tokens when no price is known), with the tokens
   // by kind on hover. No share of a plan's limit: a role may work on several apps, each with its own.
   // The week's spending, and what a run cost on average (the runs with a price, so a run whose model has
-  // none doesn't pull it down), to the cent, under it: "Spent in 7 days: $337" / "$10.53 per run".
+  // none doesn't pull it down), to the cent, on one line: "$10.53 per run, $337 a week".
   const weekLine = u => {
     if (!u || !counted(u)) return '';
     const per = u.cost != null && u.priced ? u.cost / u.priced : null;
     const tip = [u.cost != null && t('board.usageCost', fmtCost(u.cost)), u.runs && t('spend.runs', u.runs), usageTip(u, null)].filter(Boolean).join('\n');
     const what = u.cost != null ? fmtCost(u.cost) : t('board.tokens', fmtTokens(u.tokens));
-    return `<span class="usage" data-tip="${esc(tip)}">${esc(t('board.usageDay', ''))}<span class="week-cost">${esc(what)}</span>${per != null ? `<span class="per-run">${esc(t('board.perRun', '$' + money[1].format(per)))}</span>` : ''}</span>`;
+    if (per != null) return `<span class="usage" data-tip="${esc(tip)}">${esc(t('board.perRunWeek', '$' + money[1].format(per), what))}</span>`;
+    return `<span class="usage" data-tip="${esc(tip)}">${esc(t('board.usageDay', ''))}<span class="week-cost">${esc(what)}</span></span>`;
   };
   // A week of the demo's runs added up, when the agent has no count from the wake script.
   const weekOf = rows => {

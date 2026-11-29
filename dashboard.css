@@ -191,8 +191,7 @@ button.btn { background: none; font: inherit; cursor: pointer; }
 #pop details.runs summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; color: var(--muted); list-style: none; }
 #pop details.runs summary::-webkit-details-marker { display: none; }
 #pop details.runs summary:hover .fold-title { color: var(--text); }
-#pop details.runs .runs-day { margin-left: auto; white-space: nowrap; text-align: right; }
-#pop details.runs .runs-day .per-run { display: block; }
+#pop details.runs .runs-day { margin-left: auto; white-space: nowrap; }
 #pop details.runs .runs-day .week-cost { display: inline-block; text-align: left; }
 /* Every folding line of a card (Launch, Previous runs, a question) opens on the same triangle, in
    the same size. */

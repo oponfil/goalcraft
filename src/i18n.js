@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=f616ae07';
-import vi from './lang/vi.js?v=f616ae07';
-import ja from './lang/ja.js?v=f616ae07';
-import pt from './lang/pt.js?v=f616ae07';
-import tr from './lang/tr.js?v=f616ae07';
-import ko from './lang/ko.js?v=f616ae07';
+import es from './lang/es.js?v=8d5fe872';
+import vi from './lang/vi.js?v=8d5fe872';
+import ja from './lang/ja.js?v=8d5fe872';
+import pt from './lang/pt.js?v=8d5fe872';
+import tr from './lang/tr.js?v=8d5fe872';
+import ko from './lang/ko.js?v=8d5fe872';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -428,7 +428,7 @@ const STRINGS = {
   'hist.failed': L('Could not load the history.', 'Не удалось загрузить историю.', '无法加载历史。', 'โหลดประวัติไม่สำเร็จ'),
   'board.moreQuestions': L((n) => `${n} more question${n === 1 ? '' : 's'}`, (n) => `Ещё вопросов: ${n}`, (n) => `还有 ${n} 个问题`, (n) => `อีก ${n} คำถาม`),
   'nav.tanksGrow': L('Tanks grow with items', 'Баки растут с количеством', '储罐随数量增长', 'ถังขยายตามจำนวน'),
-  'board.perRun': L((c) => `${c} per run`, (c) => `${c} за запуск`, (c) => `每次运行 ${c}`, (c) => `${c} ต่อครั้ง`),
+  'board.perRunWeek': L((p, w) => `${p} per run, ${w} a week`, (p, w) => `${p} за запуск, ${w} за неделю`, (p, w) => `每次运行 ${p}，每周 ${w}`, (p, w) => `${p} ต่อครั้ง, ${w} ต่อสัปดาห์`),
   'board.usageCost': L((c) => `${c} at API prices`, (c) => `${c} по ценам API`, (c) => `按 API 价格 ${c}`, (c) => `${c} ตามราคา API`),
   'board.usageShare': L((p) => `${p} of limit`, (p) => `${p} лимита`, (p) => `占额度 ${p}`, (p) => `${p} ของโควตา`),
   'board.openTip': L((a, b, d) => `Total ${a} · open ${b} · dropped ${d}`, (a, b, d) => `Всего ${a} · в работе ${b} · выбыли ${d}`, (a, b, d) => `共 ${a} · 进行中 ${b} · 已流失 ${d}`, (a, b, d) => `ทั้งหมด ${a} · กำลังดำเนินการ ${b} · หลุดไป ${d}`),
