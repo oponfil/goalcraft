@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=cf9b91a1';
-import vi from './lang/vi.js?v=cf9b91a1';
-import ja from './lang/ja.js?v=cf9b91a1';
-import pt from './lang/pt.js?v=cf9b91a1';
-import tr from './lang/tr.js?v=cf9b91a1';
-import ko from './lang/ko.js?v=cf9b91a1';
+import es from './lang/es.js?v=45962995';
+import vi from './lang/vi.js?v=45962995';
+import ja from './lang/ja.js?v=45962995';
+import pt from './lang/pt.js?v=45962995';
+import tr from './lang/tr.js?v=45962995';
+import ko from './lang/ko.js?v=45962995';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -416,6 +416,8 @@ const STRINGS = {
   'spend.planPrice': L((name, usd) => `Plan ${name}, ${usd} a month`, (name, usd) => `Тариф ${name}, ${usd} в месяц`),
   'spend.planFrom': L((name, usd) => `Plan ${name}, from ${usd} a month`, (name, usd) => `Тариф ${name}, от ${usd} в месяц`),
   'spend.planName': L(name => `Plan ${name}`, name => `Тариф ${name}`),
+  'spend.quotaOn': L(q => `On: Goalcraft may start agents on ${q}. Click to turn it off`, q => `Включено: Goalcraft может запускать агентов на ${q}. Нажмите, чтобы выключить`),
+  'spend.quotaOff': L(q => `Off: Goalcraft starts no agents on ${q}. Click to turn it on`, q => `Выключено: Goalcraft не запускает агентов на ${q}. Нажмите, чтобы включить`),
   'spend.usedUsdNone': L('In $: not known yet, no runs on this quota here since it reset', 'В долларах пока неизвестно: с последнего сброса здесь не было запусков на этой квоте'),
   'spend.limitCost': L((c, d) => `Goalcraft's agents since ${d}:\n${c} at API prices`, (c, d) => `Агенты Goalcraft с ${d}:\n${c} по ценам API`, (c, d) => `Goalcraft 智能体自 ${d} 起：\n按 API 价格 ${c}`, (c, d) => `เอเจนต์ Goalcraft ตั้งแต่ ${d}:\n${c} ตามราคา API`),
   'spend.resetsAt': L((d) => `resets ${d}`, (d) => `сброс ${d}`, (d) => `${d} 重置`, (d) => `รีเซ็ต ${d}`),

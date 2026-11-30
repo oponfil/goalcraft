@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=cf9b91a1';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=cf9b91a1';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=cf9b91a1';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=cf9b91a1';
-import { runsIn, runStart } from './runs.js?v=cf9b91a1';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=45962995';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=45962995';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=45962995';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=45962995';
+import { runsIn, runStart } from './runs.js?v=45962995';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -115,6 +115,8 @@ const AG_CLAUDE = /claude|gpt/i;
 // cursor.com/pricing (Grok's plans, Grok Bot from Premium on), kimi.com/membership/pricing (Kimi's API
 // calls its first paid plan, Plus, LEVEL_BASIC: Basic). [name shown, price, "from"] where it differs.
 // Checked again with every wake script release (tools/stamp.py warns when the script is newer): the date.
+// The quotas Goalcraft starts roles on (each with its switch in Limits).
+const STARTABLE = new Set(['claude', 'codex', 'antigravity:gemini', 'antigravity:claude-gpt', 'grok']);
 const PLAN_PRICES_CHECKED = '2026-11-30';
 const PLAN_PRICES = {
   claude: { Pro: 20, Max: 100, Ultra: 200, 'Max 5×': ['Max', 100], 'Max 20×': ['Ultra', 200] },
@@ -526,6 +528,8 @@ export function mountDashboard(funnels, opts = {}) {
   function limitsCalc(spent = []) {
     const list = opts.limits?.() ?? [];
     if (!list.length) return null;
+    // The quotas the person turned off (their switches here): no role runs on them.
+    const offQuotas = opts.quotasOff?.() ?? new Set();
     const order = Object.keys(LIMIT_NAMES);
     // Every line says how much is used and when it resets next. A limit whose reset time has passed is
     // at 0% until a new reading, and resets next a week (Kimi's a month) after that, or later still.
@@ -616,7 +620,9 @@ export function mountDashboard(funnels, opts = {}) {
       const k = `${f.id ?? f.title}|${a.agent}`, l = a.launch, x = roles.get(k);
       if (done.has(k)) continue;  // one agent in two places on the board is one role
       done.add(k);
-      const exs = (l?.executors ?? []).filter(e => e.enabled !== false && e.app);
+      // Its executors on: those on a quota turned off (Limits) aren't chosen; a role with all of its off doesn't run.
+      const on = (l?.executors ?? []).filter(e => e.enabled !== false && e.app), exs = on.filter(e => !offQuotas.has(quotaKey(e)));
+      if (on.length && !exs.length) continue;
       const scheduled = !!(l?.schedule && l.schedule_on), tz = l?.time_zone ?? 'Asia/Ho_Chi_Minh';
       if (!scheduled && a.state === 'pause') continue;
       const times = scheduled ? pacedTimes(l.schedule, tz, pace, now, until, launchCounts?.get(k)?.lastSched ?? null) : [];
@@ -741,8 +747,12 @@ export function mountDashboard(funnels, opts = {}) {
       return usd ? t(from ? 'spend.planFrom' : 'spend.planPrice', name, '$' + money[usd % 1 ? 1 : 0].format(usd)) : t('spend.planName', name);
     };
     const usedTip = l => { const r = rateOf(l); return [r ? t('spend.usedUsd', fmtCost(used(l) / r), fmtCost(100 / r)) : t('spend.usedUsdNone'), planLine(l)].filter(Boolean).join('\n'); };
-    const row = (logo, name, l, bar, f, tip) => `<li><span class="who" title="${esc(name)}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
-        ${bar}<b${usedTip(l) ? ` class="usd" data-tip="${esc(usedTip(l))}"` : ''}>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span></li>`;
+    // Its switch, last: on, Goalcraft may start roles on it; off, on none (Kimi has none: Goalcraft doesn't
+    // start Kimi). An off line is dimmed.
+    const switchHtml = l => !STARTABLE.has(l.key) ? '<span></span>'
+      : `<label class="q-on" data-tip="${esc(t(offQuotas.has(l.key) ? 'spend.quotaOff' : 'spend.quotaOn', LIMIT_NAMES[l.key] ?? l.key))}"><input type="checkbox" class="switch q-switch" data-q="${esc(l.key)}"${offQuotas.has(l.key) ? '' : ' checked'}></label>`;
+    const row = (logo, name, l, bar, f, tip) => `<li${offQuotas.has(l.key) ? ' class="off"' : ''}><span class="who" title="${esc(name)}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
+        ${bar}<b${usedTip(l) ? ` class="usd" data-tip="${esc(usedTip(l))}"` : ''}>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span>${switchHtml(l)}</li>`;
     const sorted = list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
     // Antigravity's two quotas (Gemini; Claude and GPT) are a line each, as two plans.
     const rows = sorted.map(l => {
@@ -806,6 +816,17 @@ export function mountDashboard(funnels, opts = {}) {
     const now = opts.pace?.()?.now ?? 1;
     return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary>${paceBlock(calc)}<div class="limits-body">${calc.render(now)}</div></details>`;
   }
+  // The quotas' switches: off or on at once, then the card is drawn again (the forecast without it). Unsaved, it goes back.
+  function bindQuotaSwitches(root, redraw) {
+    root.querySelectorAll('.q-switch').forEach(el => {
+      el.addEventListener('click', e => e.stopPropagation());
+      el.addEventListener('change', async () => {
+        el.disabled = true;
+        try { await opts.onQuotaOff?.(el.dataset.q, !el.checked); redraw(); }
+        catch { el.checked = !el.checked; el.disabled = false; }
+      });
+    });
+  }
   // Its slider: moving it plays the forecast at that pace (the bars and the plan by role, the slider
   // itself stays); letting it go sets it, and the card is drawn again (redraw). Unsaved, it goes back.
   function bindPace(body, spent, redraw) {
@@ -820,6 +841,7 @@ export function mountDashboard(funnels, opts = {}) {
         target.innerHTML = calc.render(p);
         target.querySelector('details.limits-plan')?.addEventListener('toggle', e => { e.stopPropagation(); spendState.planOpen = e.target.open; });
         target.querySelectorAll('.limits-plan li.head button').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); spendState.planSort = b.dataset.sort; redraw(); }));
+        bindQuotaSwitches(target, redraw);
       }
     };
     range.addEventListener('input', () => show(2 ** Number(range.value)));
@@ -1087,6 +1109,7 @@ export function mountDashboard(funnels, opts = {}) {
           <li class="total"><i></i><span class="who">${esc(t('spend.all'))}</span><span class="n">${esc(t('spend.runs', runsAll))}</span><b>${esc(fmt(sum))}</b></li></ul>${limitsBlock(rows)}${scriptsBlock(scripts)}`;
       body.querySelector('details.limits:not(.scripts)')?.addEventListener('toggle', e => { spendState.limitsOpen = e.target.open; });
       bindPace(body, rows, draw);
+      bindQuotaSwitches(body, draw);
       body.querySelector('details.limits-plan')?.addEventListener('toggle', e => { e.stopPropagation(); spendState.planOpen = e.target.open; });
       body.querySelector('details.scripts')?.addEventListener('toggle', e => { spendState.scriptsOpen = e.target.open; });
       const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); fn(b); draw(); }));

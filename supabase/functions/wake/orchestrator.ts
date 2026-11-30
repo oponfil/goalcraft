@@ -17,6 +17,8 @@ const ONLINE = 3 * 60e3          // a computer whose script asked this recently 
 // A role on pause because its schedule was turned off (and back to sleep when it is turned on again).
 export const SCHEDULE_OFF = 'расписание выключено'
 export const PROVIDER: Record<string, string> ={ claude: 'claude', codex: 'chatgpt', antigravity: 'gemini', grok: 'grok' }
+// An executor's quota as the board names it: the app, or Antigravity's group ("antigravity:gemini").
+const quotaKey = (ex: Row) => { const [app, quota] = quotaOf(ex.app, ex.model); return quota ? `${app}:${quota}` : app }
 function quotaOf(app: string, model: string | null): [string, string] {
   if (app !== 'antigravity') return [app, '']
   const m = (model ?? '').toLowerCase()
@@ -134,7 +136,7 @@ async function chatPc(admin: any, funnelId: string, agent: string, url: string |
 // One pass for one person (see above). Returns the starts this computer (key) may take now.
 export async function dispatch(admin: any, user: string, key: Row) {
   const now = Date.now(), iso = (t: number) => new Date(t).toISOString()
-  const [roles, execs, open, keys, readings, presence, funnels, unread, answered, replied, pace] = await Promise.all([
+  const [roles, execs, open, keys, readings, presence, funnels, unread, answered, replied, pace, off] = await Promise.all([
     admin.from('role_launch').select('*').eq('user_id', user),
     admin.from('role_executors').select('*').eq('user_id', user).order('position'),
     admin.from('role_launches').select('*').eq('user_id', user).is('ended_at', null),
@@ -148,10 +150,13 @@ export async function dispatch(admin: any, user: string, key: Row) {
     admin.from('agent_messages').select('id, funnel_id, from_agent, from_chat, replied_at').eq('user_id', user).not('from_agent', 'is', null)
       .not('replied_at', 'is', null).is('reply_read_at', null).is('reply_woken_at', null).gte('replied_at', iso(now - 86400e3)),
     paceOf(admin, user),
+    // The quotas the person turned off (Limits): no executor on one of them is chosen.
+    admin.from('quota_off').select('quota').eq('user_id', user),
   ])
   if (roles.error || execs.error || open.error || keys.error) throw new Error('orchestrator: read failed')
   if (!roles.data?.length) return []
   const q = quotas(readings.data ?? [])
+  const offQuotas = new Set<string>((off.data ?? []).map((r: Row) => r.quota))
   const pres = new Map((presence.data ?? []).map((p: Row) => [`${p.funnel_id}|${p.agent}`, p]))
   const fun = new Map((funnels.data ?? []).map((f: Row) => [f.id, f]))
   const offer: Row[] = []
@@ -159,7 +164,9 @@ export async function dispatch(admin: any, user: string, key: Row) {
   for (const role of roles.data) {
     const rk = `${role.funnel_id}|${role.agent}`
     const p = pres.get(rk) ?? null
-    const mine = (execs.data ?? []).filter((e: Row) => e.funnel_id === role.funnel_id && e.agent === role.agent)
+    // Its executors, but those on a quota the person turned off: as if they weren't there (a start on the
+    // schedule goes to another, an answer in a conversation on it doesn't start; its next run reads it).
+    const mine = (execs.data ?? []).filter((e: Row) => e.funnel_id === role.funnel_id && e.agent === role.agent && !offQuotas.has(quotaKey(e)))
     // Every agent has Launch; Goalcraft starts only those with an executor on (the others run as before,
     // in their own apps).
     if (!mine.some((e: Row) => e.enabled)) continue

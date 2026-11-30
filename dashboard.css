@@ -559,7 +559,7 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 /* The plans' limits, folded under the spending list. */
 #pop details.limits { margin-top: 12px; border-top: 2px solid var(--border); padding-top: 8px; font-size: 13px; }
 #pop details.limits summary { cursor: pointer; color: var(--text); }
-#pop details.limits ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, max-content) 14px minmax(60px, 1fr) auto auto; gap: 10px 10px; align-items: center; }
+#pop details.limits ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, max-content) 14px minmax(60px, 1fr) auto auto auto; gap: 10px 10px; align-items: center; }
 #pop details.limits:not(.scripts) ul { font-size: 14px; }
 #pop details.limits li { display: contents; }  /* every row on the list's own columns, so the bars line up */
 #pop details.limits .who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -618,12 +618,15 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 #pop details.scripts .pop-note { margin: 8px 0 0; font-size: 12px; }
 #pop details.limits .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
 #pop details.limits b.usd { cursor: help; }  /* the used percent in $ on hover */
+/* A quota's switch, last on its line: off, Goalcraft starts no agent on it, and the line is dimmed. */
+#pop details.limits .q-on { display: inline-flex; align-items: center; cursor: pointer; }
+#pop details.limits li.off > :not(.q-on) { opacity: 0.45; }
 #pop details.limits .who > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A phone: Antigravity's lines by their quota alone (the logo says Antigravity), the reset under its date. */
 @media (max-width: 480px) {
   #pop details.limits .ag-pre { display: none; }
   #pop details.limits .when { white-space: normal; }
-  #pop details.limits .limits-body > ul { grid-template-columns: max-content 14px minmax(44px, 1fr) auto minmax(0, max-content); column-gap: 8px; }
+  #pop details.limits .limits-body > ul { grid-template-columns: max-content 14px minmax(44px, 1fr) auto minmax(0, max-content) auto; column-gap: 8px; }
 }
 /* Computer, its list and Spare on one line. */
 #pop .launch-box .l-pc select { margin-left: 0; flex: 1 1 auto; min-width: 0; }

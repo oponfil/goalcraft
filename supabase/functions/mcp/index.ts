@@ -225,10 +225,15 @@ function server(db: Db, caller: Caller) {
 
   s.registerTool('list_funnels', {
     title: 'List funnels',
-    description: 'The person\'s plan with its limits, their wake scripts if they set them up (wake_script: one per computer, with its version, whether it runs, its problems and, for an old one that doesn\'t update itself yet, the update command), and their goal funnels: stages with counts, results, goal, agents present, open questions, and answers you still owe a short reply to (answers_to_reply).',
+    description: 'The person\'s plan with its limits, the plans\' quotas they turned off (quotas_off: claude, codex, antigravity:gemini, antigravity:claude-gpt, grok; Goalcraft starts no role on them), their wake scripts if they set them up (wake_script: one per computer, with its version, whether it runs, its problems and, for an old one that doesn\'t update itself yet, the update command), and their goal funnels: stages with counts, results, goal, agents present, open questions, and answers you still owe a short reply to (answers_to_reply).',
     inputSchema: req({}),
     annotations: { title: 'List funnels', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  }, async () => text({ ...(await plan(db)), wake_script: await wakeScript(), pace: await paceInfo(db), funnels: await funnels(db) }))
+  }, async () => text({ ...(await plan(db)), wake_script: await wakeScript(), pace: await paceInfo(db), quotas_off: await quotasOff(db), funnels: await funnels(db) }))
+
+  // The plans' quotas the person turned off on the dashboard (Limits): Goalcraft starts no role on them.
+  async function quotasOff(db: Db) {
+    return (check(await db.from('quota_off').select('quota, at')) as any[]).map(r => ({ quota: r.quota, since: r.at }))
+  }
 
   // The pace now and its last changes (who set it, when, why).
   async function paceInfo(db: Db) {

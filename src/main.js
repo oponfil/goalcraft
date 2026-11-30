@@ -1,9 +1,10 @@
 // The demo: made-up funnels from src/data.js, with time running fast.
-import { FUNNELS, SUP_RUNS } from './data.js?v=cf9b91a1';
-import { mountDashboard } from './dashboard.js?v=cf9b91a1';
-import { t } from './i18n.js?v=cf9b91a1';
+import { FUNNELS, SUP_RUNS } from './data.js?v=45962995';
+import { mountDashboard } from './dashboard.js?v=45962995';
+import { t } from './i18n.js?v=45962995';
 
 // The demo's pace (Limits): set here, it stays for the visit.
+let demoOff = new Set();
 let demoPace = { now: 1, changes: [{ pace: 1, at: Date.now() - 2 * 864e5, agent: null, reason: null }] };
 
 mountDashboard(FUNNELS, {
@@ -17,6 +18,9 @@ mountDashboard(FUNNELS, {
   limits: demoLimits,
   pace: () => demoPace,
   onPace: async p => { demoPace = { now: p, changes: [{ pace: p, at: Date.now(), agent: null, reason: null }, ...demoPace.changes] }; },
+  // The quotas' switches: turned off here, off for the visit.
+  quotasOff: () => demoOff,
+  onQuotaOff: async (q, off) => { demoOff = new Set(demoOff); if (off) demoOff.add(q); else demoOff.delete(q); },
   wakeScripts: demoWakeScripts,
 });
 

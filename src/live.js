@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=cf9b91a1';
-import { cronNext } from './cron.js?v=cf9b91a1';
-import { runStart, runsIn } from './runs.js?v=cf9b91a1';
+import { supabase } from './auth.js?v=45962995';
+import { cronNext } from './cron.js?v=45962995';
+import { runStart, runsIn } from './runs.js?v=45962995';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -207,6 +207,9 @@ let weekStarts = new Map();
 // The pace of all the person's agents (see src/cron.js, pacedTimes) and its last changes, newest first:
 // { pace, at, agent, reason, funnel_id }, agent null for the person's own.
 let pace = { now: 1, changes: [] };
+// The plans' quotas the person turned off in Limits (the board's keys: "claude", "antigravity:gemini"…):
+// Goalcraft starts no role on them.
+let offQuotas = new Set();
 
 
 // A week's starts of a role added up (see weekStarts, launchCounts): every one, and by reason and app.
@@ -287,7 +290,7 @@ export async function loadFunnels() {
     const rateOf = new Map((rates.data ?? []).map(r => [keyOf(r), r]));
     limits = Object.fromEntries(keys.map(k => [k, limitRate(readings.data.filter(r => keyOf(r) === k), LIMIT_MIN[k.split(':')[0]], rateOf.get(k))]));
   }
-  const [funnels, reports, usage, keys, opened, started, paces] = await Promise.all([
+  const [funnels, reports, usage, keys, opened, started, paces, off] = await Promise.all([
     supabase.from('funnels')
       .select(`id, title, position, theme, source_url, guide_url, result, goal_total, goal_due, results, result_titles, output_flow_per_day,
         stages (key, position, label, count, active, fill_percent, flow_per_day),
@@ -316,10 +319,13 @@ export async function loadFunnels() {
       .gte('started_at', new Date(now - 7 * DAY).toISOString()).order('started_at')),
     // The pace and its last changes (see paceState).
     supabase.from('pace_changes').select('pace, at, agent, reason, funnel_id').order('at', { ascending: false }).limit(10),
+    // The quotas turned off (see quotasOff).
+    supabase.from('quota_off').select('quota'),
   ]);
   if (funnels.error) throw funnels.error;
   openStarts = new Map();
   if (!started.error) weekStarts = countStarts(started.data);
+  if (!off.error) offQuotas = new Set(off.data.map(r => r.quota));
   if (!paces.error) pace = { now: paces.data.length ? Number(paces.data[0].pace) : 1, changes: paces.data.map(c => ({ ...c, pace: Number(c.pace), at: Date.parse(c.at) })) };
   for (const l of opened.data ?? []) openStarts.set(`${l.funnel_id}|${l.agent}`, [...(openStarts.get(`${l.funnel_id}|${l.agent}`) ?? []), l]);
   computers = new Map((keys.data ?? []).map(k => [k.id, { name: k.computer, os: k.os }]));
@@ -369,6 +375,14 @@ export async function answer(questionId, text) {
 // Each plan's limit as last read, for the spending card's list: how much is used and when it resets
 // (a week, Kimi's a month). Only weekly or monthly ones: Claude's 5-hour window isn't kept here.
 export const paceState = () => pace;
+export const quotasOff = () => offQuotas;
+// A quota's switch in Limits: off, a row; on again, none.
+export async function setQuotaOff(quota, isOff) {
+  const { error } = isOff ? await supabase.from('quota_off').upsert({ quota }, { onConflict: 'user_id,quota' })
+    : await supabase.from('quota_off').delete().eq('quota', quota);
+  if (error) throw error;
+  offQuotas = new Set(offQuotas); if (isOff) offQuotas.add(quota); else offQuotas.delete(quota);
+}
 // The person sets the pace on the board (Limits): a new row, the pace from now on.
 export async function setPace(p) {
   const { error } = await supabase.from('pace_changes').insert({ pace: p });
