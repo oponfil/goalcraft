@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=9fe9b75a';
-import { cronNext } from './cron.js?v=9fe9b75a';
-import { runStart, runsIn } from './runs.js?v=9fe9b75a';
+import { supabase } from './auth.js?v=5f423871';
+import { cronNext } from './cron.js?v=5f423871';
+import { runStart, runsIn } from './runs.js?v=5f423871';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -258,7 +258,9 @@ function limitRate(rows, min = { usd: Infinity, pct: Infinity }, server = null) 
   // reset within its week (its reset time stays), and the readings from before must not hold it up.
   const recent = r => same(r) && Date.parse(last.at) - Date.parse(r.at) <= 30 * 60e3;
   const week = last ? Math.max(...rows.filter(recent).map(r => Number(r.week_percent)), Number(last.week_percent)) : null;
-  return { perDollar: windowRate ?? (usd >= min.usd && pct >= min.pct ? pct / usd : null), week, resets: last?.week_resets_at ? Date.parse(last.week_resets_at) : null };
+  // The plan its account is on, as the newest reading that says it names it.
+  const plan = [...rows].reverse().find(r => r.plan)?.plan ?? null;
+  return { perDollar: windowRate ?? (usd >= min.usd && pct >= min.pct ? pct / usd : null), week, resets: last?.week_resets_at ? Date.parse(last.week_resets_at) : null, plan };
 }
 // A run's share of its plan's weekly limit, from its cost (Claude, Antigravity); Codex runs keep what Codex logged,
 // Grok Bot's hours the share the wake script worked out from their tokens.
@@ -274,7 +276,7 @@ export async function loadFunnels() {
   // All of them, page by page: a week of readings from two computers is more than one page (1000), and
   // the newest, which say how much is used now, come last.
   const [readings, rates] = await Promise.all([
-    all(() => supabase.from('limit_readings').select('app, quota, at, week_percent, week_resets_at, cost_usd')
+    all(() => supabase.from('limit_readings').select('app, quota, at, week_percent, week_resets_at, cost_usd, plan')
       .gte('at', new Date(now - 8 * DAY).toISOString()).order('at').order('app').order('quota')),
     // Each quota's rate a $, from all the computers' readings together (see limitRate).
     supabase.from('limit_rates').select('app, quota, week_percent, per_dollar'),
@@ -376,7 +378,7 @@ export async function setPace(p) {
 
 export function planLimits() {
   return Object.entries(limits).filter(([key, l]) => l.week != null && SUPPORTED.has(key.split(':')[0]))
-    .map(([key, l]) => ({ key, used: l.week, resets: l.resets, days: LIMIT_DAYS[key.split(':')[0]] ?? 7, perDollar: l.perDollar ?? null }));
+    .map(([key, l]) => ({ key, used: l.week, resets: l.resets, days: LIMIT_DAYS[key.split(':')[0]] ?? 7, perDollar: l.perDollar ?? null, plan: l.plan ?? null }));
 }
 
 // Stop a computer's wake script, or start it again (the Stop / Start button in the scripts list): the

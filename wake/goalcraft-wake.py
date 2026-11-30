@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-11-29.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-11-30.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -736,6 +736,13 @@ def claude_sign_in():
         return {}
 
 
+def claude_plan():
+    """The Claude plan this sign-in is on, as people call it: Pro, Max 5×, Max 20× (from its tier)."""
+    o = claude_sign_in()
+    m = re.search(r'max_(\d+)x', str(o.get('rateLimitTier') or ''))
+    return f'Max {m.group(1)}×' if m else str(o.get('subscriptionType') or '').title() or None
+
+
 def claude_token():
     """Claude Code's sign-in while it is still valid. Its access token lasts hours, and Claude Code renews
     it only when it runs; here it seldom does (only to wake an agent). So when it has run out, Claude Code
@@ -809,7 +816,7 @@ def report_limit(key, show=False):
             window = local_claude_cost(resets - 7 * 86400, now)
     row = {'app': 'claude', 'at': iso(now), 'week_percent': week['utilization'], 'week_resets_at': week.get('resets_at'),
            'session_percent': session.get('utilization'), 'session_resets_at': session.get('resets_at'), 'cost_usd': cost,
-           **({'window_cost_usd': round(window, 4)} if window is not None else {})}
+           **({'window_cost_usd': round(window, 4)} if window is not None else {}), 'plan': claude_plan()}
     if show:
         print(f'Claude: week {week["utilization"]}% (resets {week.get("resets_at")}), 5 hours {session.get("utilization")}%'
               + (f', local sessions since the last reading ≈${cost:.2f}' if cost is not None else '')
@@ -964,10 +971,12 @@ def report_antigravity_limit(key, show=False):
             q = 'claude-gpt' if bucket.startswith('3p') or 'claude' in name or 'gpt' in name else 'gemini'
             if b.get('resetTime') and b.get('window') in ('weekly', '5h'):
                 quotas.setdefault(q, {})[b['window']] = {'remainingFraction': b.get('remainingFraction', 0), 'resetTime': b['resetTime']}
+    # The plan the account is on, as Antigravity names it ("Google AI Pro").
+    status = ask('GetUserStatus')
+    tier = (((status or {}).get('userStatus') or {}).get('userTier') or {}).get('name') or None
     if not quotas:
         # An older Antigravity: only each model's quota, the window that binds now (weekly if it resets
         # more than a day ahead).
-        status = ask('GetUserStatus')
         if not status:
             log('limit: Antigravity is running but did not answer')
             return False
@@ -996,7 +1005,7 @@ def report_antigravity_limit(key, show=False):
         window = antigravity_cost(resets - 7 * 86400, now).get(q, 0.0) if resets else 0.0
         rows.append({'app': 'antigravity', 'quota': q, 'at': iso(now), 'week_percent': used(week), 'week_resets_at': week['resetTime'],
                      **({'session_percent': used(five), 'session_resets_at': five['resetTime']} if five else {}),
-                     'cost_usd': round(costs.get(q, 0.0), 4) if before else None, 'window_cost_usd': round(window, 4)})
+                     'cost_usd': round(costs.get(q, 0.0), 4) if before else None, 'window_cost_usd': round(window, 4), 'plan': tier})
         if show:
             print(f'  {q}: its models cost ≈${window:.2f} here since the week began')
     if not rows:
@@ -1498,7 +1507,7 @@ def report_grok_limit(key, show=False):
     if status.get('usagePercent') is None:
         return False
     row = {'app': 'grok', 'at': iso(time.time()), 'week_percent': round(status['usagePercent'], 2),
-           'week_resets_at': status.get('nextResetTimestampUtc')}
+           'week_resets_at': status.get('nextResetTimestampUtc'), 'plan': status.get('cursorPlanName') or None}
     if show:
         print(f'Grok Bot: {row["week_percent"]}% of the week used (resets {row["week_resets_at"]})')
     req = urllib.request.Request(ENDPOINT, data=json.dumps({'limits': [row]}).encode(), method='POST', headers={
@@ -1630,7 +1639,8 @@ def report_kimi_limit(key, show=False):
                                  headers={'Authorization': f'Bearer {c["apiKey"]}', 'User-Agent': AGENT})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
-            q = json.load(r).get('totalQuota') or {}
+            d = json.load(r)
+            q = d.get('totalQuota') or {}
     except Exception as e:
         log(f'limit: could not read Kimi: {e}')
         return False
@@ -1644,7 +1654,9 @@ def report_kimi_limit(key, show=False):
     now = time.time()
     percent = round(used / limit * 100, 2)
     window = kimi_window_cost(month_before(resets), now)
-    row = {'app': 'kimi', 'at': iso(now), 'week_percent': percent, 'week_resets_at': q['resetTime'], 'window_cost_usd': round(window, 4)}
+    # The membership the plan is ("LEVEL_BASIC": Basic).
+    level = str((((d.get('user') or {}).get('membership') or {}).get('level')) or '').removeprefix('LEVEL_').title() or None
+    row = {'app': 'kimi', 'at': iso(now), 'week_percent': percent, 'week_resets_at': q['resetTime'], 'window_cost_usd': round(window, 4), 'plan': level}
     if show:
         print(f'Kimi: {percent}% of the month used (resets {q["resetTime"]}), Work here cost ≈${window:.2f} since it began')
     req = urllib.request.Request(ENDPOINT, data=json.dumps({'limits': [row]}).encode(), method='POST', headers={
@@ -1678,11 +1690,12 @@ def report_codex_limit(key, show=False):
                     if w.get('used_percent') is not None and w.get('resets_at') and (w.get('window_minutes') or 0) >= 1440]
             at = when(d.get('timestamp') or '') or 0
             if long and (not latest or at > latest[0]):
-                latest = (at, min(long, key=lambda w: w['window_minutes']))
+                latest = (at, min(long, key=lambda w: w['window_minutes']), rl.get('plan_type'))
     if not latest or latest[1]['resets_at'] < time.time():
         return False  # nothing logged, or the limit has reset since: nothing true to send
     p = latest[1]
-    row = {'app': 'codex', 'at': iso(latest[0]), 'week_percent': round(float(p['used_percent']), 2), 'week_resets_at': iso(p['resets_at'])}
+    row = {'app': 'codex', 'at': iso(latest[0]), 'week_percent': round(float(p['used_percent']), 2), 'week_resets_at': iso(p['resets_at']),
+           'plan': str(latest[2]).title() if latest[2] else None}  # the ChatGPT plan: Plus, Pro
     if show:
         print(f'Codex: {row["week_percent"]}% of the week used (resets {row["week_resets_at"]})')
     req = urllib.request.Request(ENDPOINT, data=json.dumps({'limits': [row]}).encode(), method='POST', headers={
