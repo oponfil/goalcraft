@@ -516,7 +516,7 @@ function server(db: Db, caller: Caller) {
         full_access: z.boolean().optional().describe('Everything allowed without asking (default true): nobody is there to approve'),
         bot_id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional().describe('Grok Bot: the bot that works the role'),
         enabled: z.boolean().optional(),
-      })).max(8).optional().describe('Who may work the role, first preferred. Each app once (once per computer named); Antigravity once per quota: one with a Gemini model (or none, its default, a Gemini one) and one with a Claude or GPT model, so the role can run on both its quotas'),
+      })).max(8).optional().describe('Who may work the role, first preferred. Each app once (once per computer named); Antigravity once per quota: one with a Gemini model (or none, its default, a Gemini one) and one with a Claude model (GPT left Antigravity on 1 December 2026), so the role can run on both its quotas'),
     }),
     annotations: { title: 'Set how Goalcraft starts a role', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (a) => {

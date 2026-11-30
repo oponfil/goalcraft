@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=1d0d1d00';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=1d0d1d00';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=1d0d1d00';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=1d0d1d00';
-import { runsIn, runStart } from './runs.js?v=1d0d1d00';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=0e48b8d3';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=0e48b8d3';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=0e48b8d3';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=0e48b8d3';
+import { runsIn, runStart } from './runs.js?v=0e48b8d3';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1465,14 +1465,17 @@ export function mountDashboard(funnels, opts = {}) {
     return `<select class="ex-effort ag-effort" data-tip="${esc(t('launch.effort'))}"${levels.length ? '' : ' disabled'}>${levels.length
       ? levels.map(x => `<option${x === pick ? ' selected' : ''}>${x}</option>`).join('') : '<option value="">—</option>'}</select>`;
   };
-  // Antigravity's models of a place: its Claude and GPT ones, or the others (Gemini, its orchestrators).
-  const agModelsOf = (apps, model, slot = 'antigravity') => [...new Set([...(apps.antigravity?.models ?? []), ...(model ? [model] : [])])]
+  // Antigravity's models of a place: its Claude ones (GPT left Antigravity on 1.12.2026), or the others
+  // (Gemini, its orchestrators). A GPT one set before stays listed where it is.
+  const agModelsOf = (apps, model, slot = 'antigravity') => [...new Set([...(apps.antigravity?.models ?? []).filter(m => !/gpt/i.test(m)), ...(model ? [model] : [])])]
     .filter(m => AG_CLAUDE.test(m) === (slot === 'antigravity-claude'));
+  // Antigravity Claude's model when none is set yet: Claude Opus (Medium when it has it), else its first.
+  const agClaudeDefault = models => { const opus = models.filter(m => /opus/i.test(m)); return opus.find(m => /\(medium\)/i.test(m)) ?? opus[0] ?? models[0]; };
   // Antigravity Gemini may leave the model to Antigravity (its default, a Gemini one); Antigravity
-  // Claude names one, its first if none is set yet (else its runs would go to the Gemini quota).
+  // Claude names one, Claude Opus if none is set yet (else its runs would go to the Gemini quota).
   const agModelHtml = (e, models, slot) => {
     const claude = slot === 'antigravity-claude', bases = [...new Set(models.map(m => agParts(m)[0]))];
-    const [base0, level] = agParts(e.model), base = claude && !base0 ? bases[0] ?? '' : base0;
+    const [base0, level0] = agParts(e.model || (claude ? agClaudeDefault(models) : '')), base = base0 || (claude ? bases[0] ?? '' : ''), level = level0;
     return `<select class="ex-model ag-model" data-tip="${esc(t('launch.agModelTip'))}">${claude ? '' : `<option value="">${esc(t('launch.agDefault'))}</option>`}${bases.map(b => `<option value="${esc(b)}"${b === base ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>`
       + agEffortHtml(models, base, level);
   };
@@ -1504,7 +1507,7 @@ export function mountDashboard(funnels, opts = {}) {
     const has = pc ? new Set(pc.apps) : new Set(APPS), ok = x => has.has(appOfSlot(x));
     const apps = opts.launchApps?.() ?? {};
     const fresh = x => ({ app: appOfSlot(x), enabled: false, effort: x === 'claude' || x === 'codex' ? 'medium' : null,
-      model: x === 'antigravity-claude' ? agModelsOf(apps, null, x).find(m => /\(medium\)/i.test(m)) ?? agModelsOf(apps, null, x)[0] ?? 'Claude' : null });
+      model: x === 'antigravity-claude' ? agClaudeDefault(agModelsOf(apps, null, x)) ?? 'Claude' : null });
     return [...l.executors.filter(e => has.has(e.app)), ...SLOTS.filter(x => ok(x) && !l.executors.some(e => slotOf(e) === x)).map(fresh),
       // Every place Goalcraft can start is listed: one this computer lacks greyed, with nothing to set.
       ...SLOTS.filter(x => !ok(x)).map(x => ({ ...fresh(x), missing: pc.name }))];
