@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=bc093ff9';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=bc093ff9';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=bc093ff9';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=bc093ff9';
-import { runsIn, runStart } from './runs.js?v=bc093ff9';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=9fe9b75a';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=9fe9b75a';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=9fe9b75a';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=9fe9b75a';
+import { runsIn, runStart } from './runs.js?v=9fe9b75a';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -676,7 +676,7 @@ export function mountDashboard(funnels, opts = {}) {
     };
     // Where a quota ends at its reset, at a pace.
     const at = (sim, l) => { const q = sim.get(l.key); return q ? q.at ?? q.used : null; };
-    // The fastest pace at which every quota stays at most at 95% (null: none, even at ×1/8).
+    // The fastest pace at which every quota stays at most at 95% (null: none, even at ×1/16).
     const fits = () => {
       let best = null;
       for (const p of PACES) { const { sim } = simulate(p); if (list.every(l => !(at(sim, l) > 95))) best = p; }
@@ -713,7 +713,9 @@ export function mountDashboard(funnels, opts = {}) {
       const usd = mine.reduce((n, r) => n + r.cost, 0), pct = mine.reduce((n, r) => n + r.limit, 0);
       return usd >= 1 && pct > 0 ? pct / usd : null;
     };
-    const usedTip = l => { const r = rateOf(l); return r ? t('spend.usedUsd', fmtCost(used(l) / r), fmtCost(100 / r)) : ''; };
+    // Without a rate (no runs of Goalcraft's computers on the quota since it reset: nothing to measure it
+    // by), it says so.
+    const usedTip = l => { const r = rateOf(l); return r ? t('spend.usedUsd', fmtCost(used(l) / r), fmtCost(100 / r)) : t('spend.usedUsdNone'); };
     const row = (logo, name, l, bar, f, tip) => `<li><span class="who" title="${esc(name)}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
         ${bar}<b${usedTip(l) ? ` class="usd" data-tip="${esc(usedTip(l))}"` : ''}>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span></li>`;
     const sorted = list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
@@ -745,7 +747,7 @@ export function mountDashboard(funnels, opts = {}) {
     return { render, fits };
   }
   // The pace (one setting for all the agents, apart from their schedules): a slider over the limits,
-  // ×1/8 to ×8, each mark under its stop. Moving it plays the forecast at that pace at once; letting it
+  // ×1/16 to ×16, each mark under its stop. Moving it plays the forecast at that pace at once; letting it
   // go sets it (it changes every funnel's runs). Under it, the fastest pace every quota fits at, and who
   // set the pace now, when and why (the last changes on hover).
   const paceFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -761,10 +763,10 @@ export function mountDashboard(funnels, opts = {}) {
     const now = st.now, fit = calc.fits();
     const last = st.changes[0];
     // A mark at its stop: the thumb's middle (the track less its width, 14px, over the six steps).
-    const marks = PACES.map((p, i) => `<span class="${p === now ? 'now' : ''}" style="left:calc(7px + (100% - 14px) * ${i / 6})">${esc(paceLabel(p))}</span>`).join('');
+    const marks = PACES.map((p, i) => `<span class="${p === now ? 'now' : ''}" style="left:calc(7px + (100% - 14px) * ${i / 8})">${esc(paceLabel(p))}</span>`).join('');
     return `<div class="pace" data-now="${now}">
       <div class="pace-top"><span data-tip="${esc(t('pace.tip'))}">${esc(t('pace.title'))}</span><b class="pace-val">${esc(paceLabel(now))}</b></div>
-      <div class="pace-range"><input type="range" min="-3" max="3" step="1" value="${Math.log2(now)}" aria-label="${esc(t('pace.title'))}">
+      <div class="pace-range"><input type="range" min="-4" max="4" step="1" value="${Math.log2(now)}" aria-label="${esc(t('pace.title'))}">
       <div class="pace-marks">${marks}</div></div>
       <p class="pace-note">${esc(fit == null ? t('pace.fitsNone') : t('pace.fits', paceLabel(fit)))}${last ? `<span data-tip="${esc(st.changes.slice(0, 5).map(paceChange).join('\n'))}"> · ${esc(t('pace.lastSet', paceFmt.format(new Date(last.at)), paceWho(last)))}${last.reason ? `: ${esc(last.reason)}` : ''}</span>` : ''}</p>
     </div>`;

@@ -1,15 +1,15 @@
-// The pace: one setting for all of a person's agents, 2^n from 1/8 to 8 (pace_changes, see
+// The pace: one setting for all of a person's agents, 2^n from 1/16 to 16 (pace_changes, see
 // supabase/migrations/20261130020000_pace.sql). A role's schedule stays as it was set; at a pace the
 // orchestrator runs it so:
-// - slower (1/2, 1/4, 1/8): every 2nd, 4th, 8th of its times, counted on from its last run on it, so its
+// - slower (1/2, 1/4, 1/8, 1/16): every 2nd, 4th, 8th, 16th of its times, counted on from its last run on it, so its
 //   runs stay at the hours it was set to, fewer of them;
-// - faster (2, 4, 8): each step between two of its times split in 2, 4, 8 equal ones, unless the step is
+// - faster (2, 4, 8, 16): each step between two of its times split in 2, 4, 8, 16 equal ones, unless the step is
 //   over twice as long as one next to it (a night, a weekend), which keeps its first time only;
 // - without a schedule, the time its agent names for its next run is that much nearer or further.
 // The board plays the forecast by the same rule (src/cron.js, pacedTimes).
 import cronParser from 'npm:cron-parser@4.9.0'
 
-export const PACES = [0.125, 0.25, 0.5, 1, 2, 4, 8]
+export const PACES = [0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16]
 
 // The person's pace now (the newest change; 1 without one).
 export async function paceOf(admin: any, user: string): Promise<number> {

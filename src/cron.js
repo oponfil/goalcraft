@@ -61,13 +61,13 @@ export const cronCount = (cron, tz, from, to) => times(cron, tz, from, to, 10000
 // Its times after `from` up to `to`.
 export const cronTimes = (cron, tz, from, to) => times(cron, tz, from, to, 100000);
 
-// The pace: one setting for all of the person's agents, 2^n from 1/8 to 8, apart from each role's
+// The pace: one setting for all of the person's agents, 2^n from 1/16 to 16, apart from each role's
 // schedule (see supabase/functions/_shared/pace.ts, which the orchestrator runs them by). Its times at a
-// pace: slower, every 2nd, 4th, 8th of them, counted on from its last run on it (`last`; without one,
-// from the first); faster, each step between two of them split in 2, 4, 8, unless the step is over
+// pace: slower, every 2nd, 4th, 8th, 16th of them, counted on from its last run on it (`last`; without one,
+// from the first); faster, each step between two of them split in 2, 4, 8, 16, unless the step is over
 // twice as long as one next to it (a night, a weekend), which keeps its first time only. At most one
 // every 10 minutes.
-export const PACES = [0.125, 0.25, 0.5, 1, 2, 4, 8];
+export const PACES = [0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16];
 export const paceLabel = p => (p < 1 ? `×1/${Math.round(1 / p)}` : `×${p}`);
 export function pacedTimes(cron, tz, pace, from, to, last = null) {
   if (!pace || pace === 1) return times(cron, tz, from, to, 100000);

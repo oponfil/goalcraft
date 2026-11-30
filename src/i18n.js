@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=bc093ff9';
-import vi from './lang/vi.js?v=bc093ff9';
-import ja from './lang/ja.js?v=bc093ff9';
-import pt from './lang/pt.js?v=bc093ff9';
-import tr from './lang/tr.js?v=bc093ff9';
-import ko from './lang/ko.js?v=bc093ff9';
+import es from './lang/es.js?v=9fe9b75a';
+import vi from './lang/vi.js?v=9fe9b75a';
+import ja from './lang/ja.js?v=9fe9b75a';
+import pt from './lang/pt.js?v=9fe9b75a';
+import tr from './lang/tr.js?v=9fe9b75a';
+import ko from './lang/ko.js?v=9fe9b75a';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -389,10 +389,10 @@ const STRINGS = {
   // The pace: one setting for all the agents, apart from their schedules (Limits).
   'pace.title': L('Pace', 'Темп'),
   'pace.tip': L(
-    'One setting for all your agents that Goalcraft starts, apart from each role\'s schedule. Slower: every 2nd, 4th, 8th time of a schedule. Faster: a schedule\'s steps split in 2, 4, 8 (not over a night or a weekend). Without a schedule, the time the agent names for its next run comes that many times later or sooner. Move it and the limits below play at that pace; let go and it is set. Your agents may set it too, with a reason.',
-    'Одна настройка для всех агентов, которых запускает Goalcraft, отдельно от расписания каждой роли. Медленнее — каждое 2-е, 4-е, 8-е время расписания. Быстрее — шаг расписания делится на 2, 4, 8 (кроме ночи и выходных). Без расписания время, которое агент назвал для следующего запуска, наступает во столько же раз позже или раньше. Двигаете — лимиты ниже сразу считаются при этом темпе, отпустили — он поставлен. Агенты тоже могут его менять, с причиной.'),
+    'One setting for all your agents that Goalcraft starts, apart from each role\'s schedule. Slower: every 2nd, 4th, 8th, 16th time of a schedule. Faster: a schedule\'s steps split in 2, 4, 8, 16 (not over a night or a weekend). Without a schedule, the time the agent names for its next run comes that many times later or sooner. Move it and the limits below play at that pace; let go and it is set. Your agents may set it too, with a reason.',
+    'Одна настройка для всех агентов, которых запускает Goalcraft, отдельно от расписания каждой роли. Медленнее — каждое 2-е, 4-е, 8-е, 16-е время расписания. Быстрее — шаг расписания делится на 2, 4, 8, 16 (кроме ночи и выходных). Без расписания время, которое агент назвал для следующего запуска, наступает во столько же раз позже или раньше. Двигаете — лимиты ниже сразу считаются при этом темпе, отпустили — он поставлен. Агенты тоже могут его менять, с причиной.'),
   'pace.fits': L(p => `Every quota fits up to ${p}`, p => `Все квоты укладываются до ${p}`),
-  'pace.fitsNone': L('Some quota runs short even at ×1/8', 'Какая-то квота кончается даже при ×1/8'),
+  'pace.fitsNone': L('Some quota runs short even at ×1/16', 'Какая-то квота кончается даже при ×1/16'),
   'pace.lastSet': L((at, who) => `set ${at}, ${who}`, (at, who) => `поставлен ${at}, ${who}`),
   'pace.byYou': L('by you', 'вами'),
   'launch.pace': L(p => `pace ${p}`, p => `темп ${p}`),
@@ -410,7 +410,8 @@ const STRINGS = {
   'spend.fcTight': L(p => `By the reset ≈ ${p}: tight, may run short`, p => `К сбросу ≈ ${p}: впритык, может не хватить`),
   'spend.fcOver': L((p, at) => `By the reset ≈ ${p}: runs out about ${at}`, (p, at) => `К сбросу ≈ ${p}: кончится примерно ${at}`),
   'spend.fcUnder': L(p => `By the reset ≈ ${p}: some left unused, the agents can run more often`, p => `К сбросу ≈ ${p}: останется запас, агентов можно запускать чаще`),
-  'spend.usedUsd': L((usd, all) => `Used ≈ ${usd} of ≈ ${all} (100%) at API prices`, (usd, all) => `Потрачено ≈ ${usd} из ≈ ${all} (100%) по ценам API`),
+  'spend.usedUsd': L((usd, all) => `Used ${usd} of ${all} (100%)`, (usd, all) => `Потрачено ${usd} из ${all} (100%)`),
+  'spend.usedUsdNone': L('In $: not known yet, no runs on this quota here since it reset', 'В долларах пока неизвестно: с последнего сброса здесь не было запусков на этой квоте'),
   'spend.limitCost': L((c, d) => `Goalcraft's agents since ${d}:\n${c} at API prices`, (c, d) => `Агенты Goalcraft с ${d}:\n${c} по ценам API`, (c, d) => `Goalcraft 智能体自 ${d} 起：\n按 API 价格 ${c}`, (c, d) => `เอเจนต์ Goalcraft ตั้งแต่ ${d}:\n${c} ตามราคา API`),
   'spend.resetsAt': L((d) => `resets ${d}`, (d) => `сброс ${d}`, (d) => `${d} 重置`, (d) => `รีเซ็ต ${d}`),
   'spend.none': L('No spending yet: it comes from the wake script on your computer, which reads it from your agents\' apps.', 'Расхода пока нет: его присылает скрипт пробуждения на вашем компьютере, читая его из приложений агентов.', '还没有消耗记录：它来自你电脑上的唤醒脚本，从智能体的应用中读取。', 'ยังไม่มีค่าใช้จ่าย: สคริปต์ปลุกบนคอมพิวเตอร์ของคุณจะส่งมา โดยอ่านจากแอปของเอเจนต์'),
