@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=69087cdb';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=69087cdb';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=69087cdb';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=69087cdb';
-import { runsIn, runStart } from './runs.js?v=69087cdb';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=26a14105';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=26a14105';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=26a14105';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=26a14105';
+import { runsIn, runStart } from './runs.js?v=26a14105';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -789,12 +789,18 @@ export function mountDashboard(funnels, opts = {}) {
     const last = st.changes[0];
     // A mark at its stop: the thumb's middle (the track less its width, 14px, over the six steps).
     const marks = PACES.map((p, i) => `<span class="${p === now ? 'now' : ''}" style="left:calc(7px + (100% - 14px) * ${i / 8})">${esc(paceLabel(p))}</span>`).join('');
+    // Only the slider, the pace set bold under it; the rest on hover: the pace now and who set it, when
+    // and why; how fast every quota still fits (or which goes over at any pace, and why); what the pace
+    // is; the changes before.
+    const tipText = [
+      last ? t('pace.lastSet', paceLabel(now), paceWho(last), paceFmt.format(new Date(last.at))) + (last.reason ? `: ${last.reason}` : '') : t('pace.now', paceLabel(now)),
+      fit.best != null ? t('pace.fits', paceLabel(fit.best)) : `${t('pace.fitsNone', fit.short.join(', '))}. ${t('pace.fitsNoneTip', paceLabel(PACES[0]))}`,
+      '', t('pace.tip'),
+      ...(st.changes.length > 1 ? ['', t('pace.before'), ...st.changes.slice(1, 5).map(paceChange)] : []),
+    ].join('\n');
     return `<div class="pace" data-now="${now}">
-      <div class="pace-top"><span data-tip="${esc(t('pace.tip'))}">${esc(t('pace.title'))}</span><b class="pace-val">${esc(paceLabel(now))}</b></div>
-      <div class="pace-range"><input type="range" min="-4" max="4" step="1" value="${Math.log2(now)}" aria-label="${esc(t('pace.title'))}">
+      <div class="pace-range" data-tip="${esc(tipText)}"><input type="range" min="-4" max="4" step="1" value="${Math.log2(now)}" aria-label="${esc(t('pace.title'))}">
       <div class="pace-marks">${marks}</div></div>
-      ${last ? `<p class="pace-note"><span data-tip="${esc(st.changes.slice(0, 5).map(paceChange).join('\n'))}">${esc(t('pace.lastSet', paceLabel(now), paceWho(last), paceFmt.format(new Date(last.at))))}${last.reason ? `: ${esc(last.reason)}` : ''}</span></p>` : ''}
-      <p class="pace-note">${fit.best != null ? esc(t('pace.fits', paceLabel(fit.best))) : `<span data-tip="${esc(t('pace.fitsNoneTip', paceLabel(PACES[0])))}">${esc(t('pace.fitsNone', fit.short.join(', ')))}</span>`}</p>
     </div>`;
   }
   function limitsBlock(spent = []) {
@@ -810,7 +816,6 @@ export function mountDashboard(funnels, opts = {}) {
     if (!box || !range) return;
     let calc = null;
     const show = p => {
-      box.querySelector('.pace-val').textContent = paceLabel(p);
       box.querySelectorAll('.pace-marks span').forEach((m, i) => m.classList.toggle('now', PACES[i] === p));
       calc ??= limitsCalc(spent);
       const target = body.querySelector('.limits-body');

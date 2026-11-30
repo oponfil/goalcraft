@@ -574,10 +574,7 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
    thumb the gold of the board's switches; a mark under each stop (the thumb's middle), the one set bold.
    The forecast below plays at it while it moves; letting it go sets it. */
 #pop details.limits .pace { margin: 10px 0 4px; }
-#pop details.limits .pace-top { display: flex; align-items: center; gap: 8px; }
-#pop details.limits .pace-top > span:first-child { cursor: help; }
-#pop details.limits .pace-val { min-width: 0; text-align: left; }
-#pop details.limits .pace-range { margin: 8px 0 0; }
+#pop details.limits .pace-range { margin: 8px 0 0; cursor: help; }
 #pop details.limits .pace input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 18px; margin: 0; padding: 0; background: none; cursor: pointer; }
 #pop details.limits .pace input[type=range]:disabled { cursor: wait; opacity: 0.6; }
 #pop details.limits .pace input[type=range]::-webkit-slider-runnable-track { height: 10px; background: #3A322B; border: 0; }
@@ -592,8 +589,6 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 #pop details.limits .pace-marks span:first-child { transform: translateX(-7px); }   /* the ends stay inside */
 #pop details.limits .pace-marks span:last-child { transform: translateX(calc(-100% + 7px)); }
 #pop details.limits .pace-marks .now { color: var(--text); font-weight: 600; }
-#pop details.limits .pace-note { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
-#pop details.limits .pace-note span[data-tip] { cursor: help; }
 #pop details.limits details.limits-plan ul { grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1.2fr); font-size: 13px; }
 #pop details.limits details.limits-plan .pct { white-space: nowrap; }
 /* The column titles: a click sorts by it (the one sorted by underlined). */

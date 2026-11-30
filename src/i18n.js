@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=69087cdb';
-import vi from './lang/vi.js?v=69087cdb';
-import ja from './lang/ja.js?v=69087cdb';
-import pt from './lang/pt.js?v=69087cdb';
-import tr from './lang/tr.js?v=69087cdb';
-import ko from './lang/ko.js?v=69087cdb';
+import es from './lang/es.js?v=26a14105';
+import vi from './lang/vi.js?v=26a14105';
+import ja from './lang/ja.js?v=26a14105';
+import pt from './lang/pt.js?v=26a14105';
+import tr from './lang/tr.js?v=26a14105';
+import ko from './lang/ko.js?v=26a14105';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -393,9 +393,11 @@ const STRINGS = {
     'Одна настройка для всех агентов, которых запускает Goalcraft, отдельно от расписания каждой роли. Медленнее — каждое 2-е, 4-е, 8-е, 16-е время расписания. Быстрее — шаг расписания делится на 2, 4, 8, 16 (кроме ночи и выходных). Без расписания время, которое агент назвал для следующего запуска, наступает во столько же раз позже или раньше. Двигаете — лимиты ниже сразу считаются при этом темпе, отпустили — он поставлен. Агенты тоже могут его менять, с причиной.'),
   'pace.fits': L(p => `Every quota stays under 95% at its reset at a pace up to ${p}`, p => `Все квоты к сбросу останутся в пределах 95% при темпе до ${p}`),
   'pace.fitsNone': L(q => `Over 95% at its reset at any pace: ${q}`, q => `Выше 95% к сбросу при любом темпе: ${q}`),
-  'pace.fitsNoneTip': L(p => `Even at the slowest pace (${p}) it goes over 95% before it resets: the pace doesn't slow Run now, nor the roles Goalcraft doesn't start, and your own chats use the plan too.`, p => `Даже при самом медленном темпе (${p}) к сбросу будет выше 95%: темп не замедляет «Запустить сейчас» и роли, которые Goalcraft не запускает, а ваши собственные чаты тоже расходуют тариф.`),
+  'pace.fitsNoneTip': L(p => `Even at ${p}: the pace doesn't slow Run now, nor the roles Goalcraft doesn't start, and your own chats use the plan too.`, p => `Даже при ${p}: темп не замедляет «Запустить сейчас» и роли, которые Goalcraft не запускает, а ваши собственные чаты тоже расходуют тариф.`),
   'pace.usedNow': L((q, p) => `${q} (${p} used now)`, (q, p) => `${q} (уже ${p})`),
-  'pace.lastSet': L((p, who, at) => `Now ${p}, set ${who} ${at}`, (p, who, at) => `Сейчас ${p}, поставлен ${who} ${at}`),
+  'pace.lastSet': L((p, who, at) => `Pace ${p}, set ${who} ${at}`, (p, who, at) => `Темп ${p}, поставлен ${who} ${at}`),
+  'pace.now': L(p => `Pace ${p}`, p => `Темп ${p}`),
+  'pace.before': L('Before:', 'Раньше:'),
   'pace.byYou': L('by you', 'вами'),
   'pace.byAgent': L(n => `by ${n}`, n => `агентом ${n}`),
   'launch.pace': L(p => `pace ${p}`, p => `темп ${p}`),
