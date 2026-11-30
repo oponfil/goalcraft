@@ -49,6 +49,13 @@ text = ('// Written by tools/stamp.py from wake/goalcraft-wake.py: the version t
 if not out.exists() or out.read_text() != text:
     out.write_text(text)
     print(f'wake script {release}: release.ts written; deploy the wake function')
+# The plans' prices are checked on each provider's pricing page with every release of the script (the
+# rule since 30.11.2026): a script newer than their check says so, until PLAN_PRICES and its date are.
+checked = re.search(rb"PLAN_PRICES_CHECKED = '([\d-]+)'", (ROOT / 'src' / 'dashboard.js').read_bytes()).group(1).decode()
+if release[:10] > checked:
+    print(f'!! wake script {release} is newer than the plans\' prices (checked {checked}): check them on claude.com/pricing, '
+          'chatgpt.com/pricing, gemini.google/us/subscriptions, cursor.com/pricing and kimi.com/membership/pricing, '
+          'then update PLAN_PRICES and PLAN_PRICES_CHECKED in src/dashboard.js')
 # The same version for the dashboard, which shows whether each computer's script is up to date.
 site = ROOT / 'wake' / 'release.json'
 if not site.exists() or site.read_text() != f'{{"version": "{release}"}}\n':

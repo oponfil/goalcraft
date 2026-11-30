@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=e7005b2b';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=e7005b2b';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=e7005b2b';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=e7005b2b';
-import { runsIn, runStart } from './runs.js?v=e7005b2b';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=fe6aac00';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=fe6aac00';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=fe6aac00';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=fe6aac00';
+import { runsIn, runStart } from './runs.js?v=fe6aac00';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -114,6 +114,8 @@ const AG_CLAUDE = /claude|gpt/i;
 // three levels, 100 to 500: "from"), gemini.google/us/subscriptions (Ultra 5× or 20×: "from"),
 // cursor.com/pricing (Grok's plans, Grok Bot from Premium on), kimi.com/membership/pricing (Kimi's API
 // calls its first paid plan, Plus, LEVEL_BASIC: Basic). [name shown, price, "from"] where it differs.
+// Checked again with every wake script release (tools/stamp.py warns when the script is newer): the date.
+const PLAN_PRICES_CHECKED = '2026-11-30';
 const PLAN_PRICES = {
   claude: { Pro: 20, Max: 100, Ultra: 200, 'Max 5×': ['Max', 100], 'Max 20×': ['Ultra', 200] },
   codex: { Plus: 20, Pro: ['Pro', 100, true] },
