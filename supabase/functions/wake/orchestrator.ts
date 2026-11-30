@@ -141,7 +141,9 @@ export async function dispatch(admin: any, user: string, key: Row) {
     admin.from('role_executors').select('*').eq('user_id', user).order('position'),
     admin.from('role_launches').select('*').eq('user_id', user).is('ended_at', null),
     admin.from('wake_keys').select('id, computer, last_used_at, inventory, created_at, stopped_at').eq('user_id', user),
-    admin.from('limit_readings').select('app, quota, at, week_percent, week_resets_at, session_percent, session_resets_at').eq('user_id', user).gte('at', iso(now - 2 * 86400e3)),
+    // Each quota's newest reading (limit_latest). Not every reading of two days: they are ~2,100 from two
+    // computers, a read returns 1,000, the oldest, and it chose by two-day-old figures.
+    admin.from('limit_latest').select('app, quota, at, week_percent, week_resets_at, session_percent, session_resets_at').eq('user_id', user),
     admin.from('presence').select('funnel_id, agent, zone, state, next_run_at, pause_reason, updated_at, display_name, provider, chat_url').eq('user_id', user),
     admin.from('funnels').select('id, key, title, guide_url').eq('user_id', user),
     admin.from('agent_messages').select('id, funnel_id, agent, sent_at').eq('user_id', user).is('read_at', null).is('woken_at', null).gte('sent_at', iso(now - 86400e3)),
