@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=45962995';
-import vi from './lang/vi.js?v=45962995';
-import ja from './lang/ja.js?v=45962995';
-import pt from './lang/pt.js?v=45962995';
-import tr from './lang/tr.js?v=45962995';
-import ko from './lang/ko.js?v=45962995';
+import es from './lang/es.js?v=1908584d';
+import vi from './lang/vi.js?v=1908584d';
+import ja from './lang/ja.js?v=1908584d';
+import pt from './lang/pt.js?v=1908584d';
+import tr from './lang/tr.js?v=1908584d';
+import ko from './lang/ko.js?v=1908584d';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -407,9 +407,9 @@ const STRINGS = {
   'spend.planOther': L("No schedule: its runs on messages and Run now at last week's pace; answers to its questions and agents' replies are part of them",
     'Без расписания: запуски на сообщения и «Запустить сейчас» в темпе прошлой недели; ответы на его вопросы и ответы агентов входят в них'),
   'spend.planUntil': L(until => `Counted until the reset of ${until}`, until => `Считаются до сброса ${until}`),
-  'spend.lost': L((runs, usd) => `Until the resets ≈ ${runs} won't start (≈ ${usd}): every quota of their roles at its limit`, (runs, usd) => `До сбросов не состоится ≈ ${runs} (≈ ${usd}): у их ролей все квоты на пороге`),
+  'spend.lost': L((runs, usd) => `Until the resets ≈ ${runs} won't start (≈ ${usd}): every quota of their roles at its limit or off`, (runs, usd) => `До сбросов не состоится ≈ ${runs} (≈ ${usd}): у их ролей все квоты на пороге или выключены`),
   'spend.fcOk': L(p => `By the reset ≈ ${p}: enough`, p => `К сбросу ≈ ${p}: хватает`),
-  'spend.fcTight': L(p => `By the reset ≈ ${p}: tight, may run short`, p => `К сбросу ≈ ${p}: впритык, может не хватить`),
+  'spend.fcTight': L(p => `By the reset ≈ ${p}: at the roles' limit (95%), no more runs start on it`, p => `К сбросу ≈ ${p}: на пороге ролей (95%), новые запуски на ней не начнутся`),
   'spend.fcOver': L((p, at) => `By the reset ≈ ${p}: runs out about ${at}`, (p, at) => `К сбросу ≈ ${p}: кончится примерно ${at}`),
   'spend.fcUnder': L(p => `By the reset ≈ ${p}: some left unused, the agents can run more often`, p => `К сбросу ≈ ${p}: останется запас, агентов можно запускать чаще`),
   'spend.usedUsd': L((usd, all) => `Used ${usd} of ${all} (100%)`, (usd, all) => `Потрачено ${usd} из ${all} (100%)`),

@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=45962995';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=45962995';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=45962995';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=45962995';
-import { runsIn, runStart } from './runs.js?v=45962995';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=1908584d';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=1908584d';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=1908584d';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=1908584d';
+import { runsIn, runStart } from './runs.js?v=1908584d';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -620,9 +620,7 @@ export function mountDashboard(funnels, opts = {}) {
       const k = `${f.id ?? f.title}|${a.agent}`, l = a.launch, x = roles.get(k);
       if (done.has(k)) continue;  // one agent in two places on the board is one role
       done.add(k);
-      // Its executors on: those on a quota turned off (Limits) aren't chosen; a role with all of its off doesn't run.
-      const on = (l?.executors ?? []).filter(e => e.enabled !== false && e.app), exs = on.filter(e => !offQuotas.has(quotaKey(e)));
-      if (on.length && !exs.length) continue;
+      const exs = (l?.executors ?? []).filter(e => e.enabled !== false && e.app);
       const scheduled = !!(l?.schedule && l.schedule_on), tz = l?.time_zone ?? 'Asia/Ho_Chi_Minh';
       if (!scheduled && a.state === 'pause') continue;
       const times = scheduled ? pacedTimes(l.schedule, tz, pace, now, until, launchCounts?.get(k)?.lastSched ?? null) : [];
@@ -670,8 +668,10 @@ export function mountDashboard(funnels, opts = {}) {
         if (x) { for (const [quota, y] of x.q) add(quota, y.pct / x.runs, t, k, name); const open = [...x.q.keys()].filter(quota => sim.get(quota)?.at == null); if (open.length) planRun(k, name, sched, open); }
         continue;
       }
+      // An executor on a quota turned off (Limits) is passed over as one at its limit is: a quota already at
+      // it, off or on, changes nothing; a role with every one off or at its limit loses the run.
       const limit = Number(l.quota_limit ?? 95), q = ex => sim.get(quotaKey(ex));
-      const ok = exs.filter(ex => (q(ex)?.used ?? 0) < limit);
+      const ok = exs.filter(ex => !offQuotas.has(quotaKey(ex)) && (q(ex)?.used ?? 0) < limit);
       // Every quota of the role at its limit: the start waits (a run on the schedule doesn't happen; an
       // answer, until a quota resets). Counted until the first of those quotas resets (the next weeks are
       // theirs), with what it would cost: the role's run in $ last week.
@@ -701,7 +701,7 @@ export function mountDashboard(funnels, opts = {}) {
     const fits = () => {
       let best = null, short = [];
       for (const p of PACES) {
-        const { sim } = simulate(p), over = list.filter(l => at(sim, l) > 95);
+        const { sim } = simulate(p), over = list.filter(l => at(sim, l) >= 95);
         if (!over.length) best = p;
         if (p === PACES[0]) short = over;
       }
@@ -713,7 +713,8 @@ export function mountDashboard(funnels, opts = {}) {
       const q = sim.get(l.key);
       if (!q) return null;
       const at = q.at ?? q.used, to = nextReset(l).getTime();
-      return { at, to, level: at > 95 ? 'over' : at < 75 ? 'under' : 'ok', out: q.out };
+      // At 95% (the roles' limit) it is used up before its reset: the runs after go to another or are lost.
+      return { at, to, level: at >= 95 ? 'over' : at < 75 ? 'under' : 'ok', out: q.out };
     };
     const fcTip = f => !f ? '' : f.level === 'over' ? (f.out ? t('spend.fcOver', `${Math.round(f.at)}%`, resetFmt.format(new Date(f.out))) : t('spend.fcTight', `${Math.round(f.at)}%`))
       : t(f.level === 'ok' ? 'spend.fcOk' : 'spend.fcUnder', `${Math.round(f.at)}%`);
