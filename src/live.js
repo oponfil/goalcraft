@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=1908584d';
-import { cronNext } from './cron.js?v=1908584d';
-import { runStart, runsIn } from './runs.js?v=1908584d';
+import { supabase } from './auth.js?v=7f6a624d';
+import { cronNext } from './cron.js?v=7f6a624d';
+import { runStart, runsIn } from './runs.js?v=7f6a624d';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -254,13 +254,12 @@ function limitRate(rows, min = { usd: Infinity, pct: Infinity }, server = null) 
   // used percent over every computer's cost, worked out on the server (limit_rates). The board took one
   // computer's: two read the Gemini quota, and the one with $1.63 of runs there set the rate at 46% a $
   // where it was 0.96%, every other ten minutes, and the forecast to 121%.
-  const same = r => r.week_resets_at && last?.week_resets_at && Math.abs(Date.parse(r.week_resets_at) - Date.parse(last.week_resets_at)) < 3600e3;
   const windowRate = server?.per_dollar != null && Number(server.week_percent) >= min.pct ? Number(server.per_dollar) : null;
-  // Used now: the most of this window's readings in the last half hour (a reading behind the others,
-  // from an app that answered with an old figure, doesn't pull it back). Only those: a limit can be
-  // reset within its week (its reset time stays), and the readings from before must not hold it up.
-  const recent = r => same(r) && Date.parse(last.at) - Date.parse(r.at) <= 30 * 60e3;
-  const week = last ? Math.max(...rows.filter(recent).map(r => Number(r.week_percent)), Number(last.week_percent)) : null;
+  // Used now: its newest reading, as the orchestrator chooses by (limit_latest) and limit_rates counts. It
+  // was the most of the last half hour's, against an app answering with an old figure (Antigravity did
+  // before the script asked it to refresh, 19.11.2026): a limit reset within its week showed its old
+  // figure half an hour more, and the board and the orchestrator went by different figures.
+  const week = last ? Number(last.week_percent) : null;
   // The plan its account is on, as the newest reading that says it names it.
   const plan = [...rows].reverse().find(r => r.plan)?.plan ?? null;
   return { perDollar: windowRate ?? (usd >= min.usd && pct >= min.pct ? pct / usd : null), week, resets: last?.week_resets_at ? Date.parse(last.week_resets_at) : null, plan };
