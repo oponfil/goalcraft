@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=5f423871';
-import vi from './lang/vi.js?v=5f423871';
-import ja from './lang/ja.js?v=5f423871';
-import pt from './lang/pt.js?v=5f423871';
-import tr from './lang/tr.js?v=5f423871';
-import ko from './lang/ko.js?v=5f423871';
+import es from './lang/es.js?v=e7005b2b';
+import vi from './lang/vi.js?v=e7005b2b';
+import ja from './lang/ja.js?v=e7005b2b';
+import pt from './lang/pt.js?v=e7005b2b';
+import tr from './lang/tr.js?v=e7005b2b';
+import ko from './lang/ko.js?v=e7005b2b';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -412,6 +412,7 @@ const STRINGS = {
   'spend.fcUnder': L(p => `By the reset ≈ ${p}: some left unused, the agents can run more often`, p => `К сбросу ≈ ${p}: останется запас, агентов можно запускать чаще`),
   'spend.usedUsd': L((usd, all) => `Used ${usd} of ${all} (100%)`, (usd, all) => `Потрачено ${usd} из ${all} (100%)`),
   'spend.planPrice': L((name, usd) => `Plan ${name}, ${usd} a month`, (name, usd) => `Тариф ${name}, ${usd} в месяц`),
+  'spend.planFrom': L((name, usd) => `Plan ${name}, from ${usd} a month`, (name, usd) => `Тариф ${name}, от ${usd} в месяц`),
   'spend.planName': L(name => `Plan ${name}`, name => `Тариф ${name}`),
   'spend.usedUsdNone': L('In $: not known yet, no runs on this quota here since it reset', 'В долларах пока неизвестно: с последнего сброса здесь не было запусков на этой квоте'),
   'spend.limitCost': L((c, d) => `Goalcraft's agents since ${d}:\n${c} at API prices`, (c, d) => `Агенты Goalcraft с ${d}:\n${c} по ценам API`, (c, d) => `Goalcraft 智能体自 ${d} 起：\n按 API 价格 ${c}`, (c, d) => `เอเจนต์ Goalcraft ตั้งแต่ ${d}:\n${c} ตามราคา API`),

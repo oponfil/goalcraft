@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=5f423871';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=5f423871';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=5f423871';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=5f423871';
-import { runsIn, runStart } from './runs.js?v=5f423871';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=e7005b2b';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=e7005b2b';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=e7005b2b';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=e7005b2b';
+import { runsIn, runStart } from './runs.js?v=e7005b2b';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -109,8 +109,18 @@ const LIMIT_LOGOS = { claude: CLAUDE_LOGO, codex: OPENAI_LOGO, 'antigravity:gemi
 // Antigravity has a quota for its Gemini models and one for Claude and GPT: an executor's is its model's
 // (none named: Antigravity's default, a Gemini one), as the orchestrator counts it.
 const AG_CLAUDE = /claude|gpt/i;
-// A plan's price a month in $, by app and the plan's name as the wake script sends it.
-const PLAN_PRICES = { claude: { Pro: 20, 'Max 5×': 100, 'Max 20×': 200 }, codex: { Plus: 20, Pro: 200 }, antigravity: { 'Google AI Pro': 19.99, 'Google AI Ultra': 249.99 } };
+// A plan's price a month in $, billed monthly, by app and the plan's name as the wake script sends it,
+// from each one's pricing page on 30.11.2026: claude.com/pricing, chatgpt.com/pricing (ChatGPT Pro has
+// three levels, 100 to 500: "from"), gemini.google/us/subscriptions (Ultra 5× or 20×: "from"),
+// cursor.com/pricing (Grok's plans, Grok Bot from Premium on), kimi.com/membership/pricing (Kimi's API
+// calls its first paid plan, Plus, LEVEL_BASIC: Basic). [name shown, price, "from"] where it differs.
+const PLAN_PRICES = {
+  claude: { Pro: 20, Max: 100, Ultra: 200, 'Max 5×': ['Max', 100], 'Max 20×': ['Ultra', 200] },
+  codex: { Plus: 20, Pro: ['Pro', 100, true] },
+  antigravity: { 'Google AI Plus': 4.99, 'Google AI Pro': 19.99, 'Google AI Ultra': ['Google AI Ultra', 99.99, true] },
+  grok: { Plus: 8, Premium: 30, Super: 100, Ultra: 200 },
+  kimi: { Basic: ['Plus', 19], Plus: 19, Pro: 39, Max: 99, Ultra: 199 },
+};
 const LIMIT_NAMES = { claude: 'Claude', codex: 'Codex', 'antigravity:gemini': 'Antigravity Gemini', 'antigravity:claude-gpt': 'Antigravity Claude', grok: 'Grok Bot', kimi: 'Kimi' };
 const TASKS_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4V2.5h6V4"/><path d="M8.5 10h7M8.5 14h7M8.5 18h4"/></svg>';
 
@@ -717,12 +727,11 @@ export function mountDashboard(funnels, opts = {}) {
     };
     // Without a rate (no runs of Goalcraft's computers on the quota since it reset: nothing to measure it
     // by), it says so.
-    // And the plan the account is on, as its app names it, with its price a month where it is known (the
-    // ones each app sells at a fixed price; Grok Bot's and Kimi's go by its name alone).
+    // And the plan the account is on, with its price a month (PLAN_PRICES); a plan not in it by its name.
     const planLine = l => {
       if (!l.plan) return '';
-      const usd = PLAN_PRICES[l.key.split(':')[0]]?.[l.plan];
-      return usd ? t('spend.planPrice', l.plan, '$' + money[usd % 1 ? 1 : 0].format(usd)) : t('spend.planName', l.plan);
+      const p = PLAN_PRICES[l.key.split(':')[0]]?.[l.plan], [name, usd, from] = Array.isArray(p) ? p : [l.plan, p, false];
+      return usd ? t(from ? 'spend.planFrom' : 'spend.planPrice', name, '$' + money[usd % 1 ? 1 : 0].format(usd)) : t('spend.planName', name);
     };
     const usedTip = l => { const r = rateOf(l); return [r ? t('spend.usedUsd', fmtCost(used(l) / r), fmtCost(100 / r)) : t('spend.usedUsdNone'), planLine(l)].filter(Boolean).join('\n'); };
     const row = (logo, name, l, bar, f, tip) => `<li><span class="who" title="${esc(name)}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}

@@ -1,7 +1,7 @@
 // The demo: made-up funnels from src/data.js, with time running fast.
-import { FUNNELS, SUP_RUNS } from './data.js?v=5f423871';
-import { mountDashboard } from './dashboard.js?v=5f423871';
-import { t } from './i18n.js?v=5f423871';
+import { FUNNELS, SUP_RUNS } from './data.js?v=e7005b2b';
+import { mountDashboard } from './dashboard.js?v=e7005b2b';
+import { t } from './i18n.js?v=e7005b2b';
 
 // The demo's pace (Limits): set here, it stays for the visit.
 let demoPace = { now: 1, changes: [{ pace: 1, at: Date.now() - 2 * 864e5, agent: null, reason: null }] };
@@ -48,7 +48,7 @@ async function demoHistory(f, j) {
 function demoLimits() {
   const day = 864e5, now = Date.now();
   return [
-    { key: 'claude', used: 62, resets: now + 2.4 * day, days: 7, perDollar: 0.05, plan: 'Max 20×' },
+    { key: 'claude', used: 62, resets: now + 2.4 * day, days: 7, perDollar: 0.05, plan: 'Ultra' },
     { key: 'codex', used: 35, resets: now + 4.1 * day, days: 7, perDollar: 0.2, plan: 'Plus' },
     { key: 'antigravity:gemini', used: 24, resets: now + 5.2 * day, days: 7, perDollar: 0.95, plan: 'Google AI Pro' },
     { key: 'antigravity:claude-gpt', used: 8, resets: now + 5.2 * day, days: 7, perDollar: 0.5, plan: 'Google AI Pro' },

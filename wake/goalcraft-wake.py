@@ -737,10 +737,11 @@ def claude_sign_in():
 
 
 def claude_plan():
-    """The Claude plan this sign-in is on, as people call it: Pro, Max 5×, Max 20× (from its tier)."""
+    """The Claude plan this sign-in is on, as claude.com/pricing names it (30.11.2026) by its tier: Pro,
+    Max (5× Pro, its tier max_5x), Ultra (the one that was Max 20×, max_20x)."""
     o = claude_sign_in()
     m = re.search(r'max_(\d+)x', str(o.get('rateLimitTier') or ''))
-    return f'Max {m.group(1)}×' if m else str(o.get('subscriptionType') or '').title() or None
+    return ({'5': 'Max', '20': 'Ultra'}.get(m.group(1)) or f'Max {m.group(1)}×') if m else str(o.get('subscriptionType') or '').title() or None
 
 
 def claude_token():
