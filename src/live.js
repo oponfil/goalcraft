@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=4dbe8523';
-import { cronNext } from './cron.js?v=4dbe8523';
-import { runStart, runsIn } from './runs.js?v=4dbe8523';
+import { supabase } from './auth.js?v=bc093ff9';
+import { cronNext } from './cron.js?v=bc093ff9';
+import { runStart, runsIn } from './runs.js?v=bc093ff9';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -376,7 +376,7 @@ export async function setPace(p) {
 
 export function planLimits() {
   return Object.entries(limits).filter(([key, l]) => l.week != null && SUPPORTED.has(key.split(':')[0]))
-    .map(([key, l]) => ({ key, used: l.week, resets: l.resets, days: LIMIT_DAYS[key.split(':')[0]] ?? 7 }));
+    .map(([key, l]) => ({ key, used: l.week, resets: l.resets, days: LIMIT_DAYS[key.split(':')[0]] ?? 7, perDollar: l.perDollar ?? null }));
 }
 
 // Stop a computer's wake script, or start it again (the Stop / Start button in the scripts list): the

@@ -622,6 +622,7 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 #pop details.scripts .n { color: var(--muted); white-space: nowrap; text-align: right; cursor: help; }
 #pop details.scripts .pop-note { margin: 8px 0 0; font-size: 12px; }
 #pop details.limits .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#pop details.limits b.usd { cursor: help; }  /* the used percent in $ on hover */
 #pop details.limits .who > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A phone: Antigravity's lines by their quota alone (the logo says Antigravity), the reset under its date. */
 @media (max-width: 480px) {

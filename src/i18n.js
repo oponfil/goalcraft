@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=4dbe8523';
-import vi from './lang/vi.js?v=4dbe8523';
-import ja from './lang/ja.js?v=4dbe8523';
-import pt from './lang/pt.js?v=4dbe8523';
-import tr from './lang/tr.js?v=4dbe8523';
-import ko from './lang/ko.js?v=4dbe8523';
+import es from './lang/es.js?v=bc093ff9';
+import vi from './lang/vi.js?v=bc093ff9';
+import ja from './lang/ja.js?v=bc093ff9';
+import pt from './lang/pt.js?v=bc093ff9';
+import tr from './lang/tr.js?v=bc093ff9';
+import ko from './lang/ko.js?v=bc093ff9';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -410,6 +410,7 @@ const STRINGS = {
   'spend.fcTight': L(p => `By the reset ≈ ${p}: tight, may run short`, p => `К сбросу ≈ ${p}: впритык, может не хватить`),
   'spend.fcOver': L((p, at) => `By the reset ≈ ${p}: runs out about ${at}`, (p, at) => `К сбросу ≈ ${p}: кончится примерно ${at}`),
   'spend.fcUnder': L(p => `By the reset ≈ ${p}: some left unused, the agents can run more often`, p => `К сбросу ≈ ${p}: останется запас, агентов можно запускать чаще`),
+  'spend.usedUsd': L((usd, all) => `Used ≈ ${usd} of ≈ ${all} (100%) at API prices`, (usd, all) => `Потрачено ≈ ${usd} из ≈ ${all} (100%) по ценам API`),
   'spend.limitCost': L((c, d) => `Goalcraft's agents since ${d}:\n${c} at API prices`, (c, d) => `Агенты Goalcraft с ${d}:\n${c} по ценам API`, (c, d) => `Goalcraft 智能体自 ${d} 起：\n按 API 价格 ${c}`, (c, d) => `เอเจนต์ Goalcraft ตั้งแต่ ${d}:\n${c} ตามราคา API`),
   'spend.resetsAt': L((d) => `resets ${d}`, (d) => `сброс ${d}`, (d) => `${d} 重置`, (d) => `รีเซ็ต ${d}`),
   'spend.none': L('No spending yet: it comes from the wake script on your computer, which reads it from your agents\' apps.', 'Расхода пока нет: его присылает скрипт пробуждения на вашем компьютере, читая его из приложений агентов.', '还没有消耗记录：它来自你电脑上的唤醒脚本，从智能体的应用中读取。', 'ยังไม่มีค่าใช้จ่าย: สคริปต์ปลุกบนคอมพิวเตอร์ของคุณจะส่งมา โดยอ่านจากแอปของเอเจนต์'),

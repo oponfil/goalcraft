@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=4dbe8523';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=4dbe8523';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=4dbe8523';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=4dbe8523';
-import { runsIn, runStart } from './runs.js?v=4dbe8523';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=bc093ff9';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=bc093ff9';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=bc093ff9';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=bc093ff9';
+import { runsIn, runStart } from './runs.js?v=bc093ff9';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -704,8 +704,18 @@ export function mountDashboard(funnels, opts = {}) {
     const fcIcon = (f, tip) => f ? `<span class="fc-icon" style="color:${FC_COLOR[f.level]}" data-tip="${esc(tip)}">${FC_ICONS[f.level]}</span>` : '<span></span>';
     // Antigravity's two lines: "Antigravity" before the quota's name, dropped on a narrow screen (its logo says it).
     const nameHtml = name => { const m = /^(Antigravity )(.+)$/.exec(name); return m ? `<span class="ag-pre">${m[1]}</span>${esc(m[2])}` : esc(name); };
+    // The used percent in $ at API prices, on hover: what it came to and what all of it (100%) is, at the
+    // plan's rate a $ (Claude, Antigravity, Kimi: worked out from the readings); without one (Codex, Grok
+    // Bot: each run carries its share), its runs' since the reset, their share over their cost.
+    const rateOf = l => {
+      if (l.perDollar > 0) return l.perDollar;
+      const from = since(l).getTime(), mine = spent.filter(r => r.quota === l.key && r.at >= from && r.cost > 0 && r.limit != null);
+      const usd = mine.reduce((n, r) => n + r.cost, 0), pct = mine.reduce((n, r) => n + r.limit, 0);
+      return usd >= 1 && pct > 0 ? pct / usd : null;
+    };
+    const usedTip = l => { const r = rateOf(l); return r ? t('spend.usedUsd', fmtCost(used(l) / r), fmtCost(100 / r)) : ''; };
     const row = (logo, name, l, bar, f, tip) => `<li><span class="who" title="${esc(name)}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
-        ${bar}<b>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span></li>`;
+        ${bar}<b${usedTip(l) ? ` class="usd" data-tip="${esc(usedTip(l))}"` : ''}>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span></li>`;
     const sorted = list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
     // Antigravity's two quotas (Gemini; Claude and GPT) are a line each, as two plans.
     const rows = sorted.map(l => {
