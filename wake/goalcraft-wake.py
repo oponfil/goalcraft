@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-11-30.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-11-30.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -1967,7 +1967,9 @@ def antigravity_models(server, leaving=False):
                 if not leaving and re.search(r'leaving|will be removed|removed from', said):
                     gone.add(re.sub(r'\s*\(.*\)$', '', label).split()[-1].lower())  # "Gemini 4 Argon (High)": argon
                     continue
-                out.append({'id': ident, 'label': label})
+                # model_id: the name agentapi takes ("claude-opus-5-5-medium"); its --model doesn't know the
+                # enum (MODEL_PLACEHOLDER_M401) and ran every such start on its default, a Gemini model.
+                out.append({'id': ident, 'label': label, 'model_id': c.get('modelId')})
         # An orchestrator on a model that is leaving goes with it.
         orch = lambda x: re.fullmatch(r'orchestrator \((\w+)\)', x['label'].lower())
         return [x for x in out if not (orch(x) and orch(x).group(1) in gone)]
@@ -2109,8 +2111,11 @@ def launch_command(l):
         env = {**os.environ, 'ANTIGRAVITY_LS_ADDRESS': f'127.0.0.1:{hub["http"]}', 'ANTIGRAVITY_CSRF_TOKEN': hub['token']}
         if full:
             env['ANTIGRAVITY_PERM_GRANTS'] = json.dumps(['command(*)', 'read_file(*)', 'write_file(*)', 'mcp(*)'])
-        # The model by its label ("Gemini 4 Argon (Medium)": the effort is part of it), as its id there.
-        ident = next((m['id'] for m in antigravity_models(hub, leaving=True) if m['label'] == model or m['id'] == model), None) if model else None
+        # The model by its label ("Claude Opus 5.5 (Medium)": the effort is part of it), as agentapi names it
+        # ("claude-opus-5-5-medium"). Until 2026-11-30.2 it was given the app's enum (MODEL_PLACEHOLDER_M401),
+        # which agentapi doesn't know: it ran each start on its default, a Gemini model, whatever was set.
+        ident = next((m.get('model_id') or m['id'] for m in antigravity_models(hub, leaving=True)
+                      if model in (m['label'], m['id'], m.get('model_id'))), None) if model else None
         if model and not ident:
             return None, f'Antigravity has no model "{model}" here'
         return (api + ['new-conversation'] + ([f'--model={ident}'] if ident else []) + [f'--title={l.get("title") or "Goalcraft: " + l["agent"]}', note], env), None
