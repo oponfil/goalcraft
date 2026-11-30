@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=9bf0f22d';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=9bf0f22d';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=9bf0f22d';
-import { cronCount, cronTimes } from './cron.js?v=9bf0f22d';
-import { runsIn, runStart } from './runs.js?v=9bf0f22d';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=a82de16c';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=a82de16c';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=a82de16c';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=a82de16c';
+import { runsIn, runStart } from './runs.js?v=a82de16c';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -503,9 +503,12 @@ export function mountDashboard(funnels, opts = {}) {
   // The plans' limits, folded under the spending: how much of each is used (a week, Kimi's a month)
   // and when it resets, as the wake script last read them.
   const resetFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  function limitsBlock(spent = []) {
+  // What the limits block works out once (the readings, each role's runs and their cost a run), and
+  // then, at a pace, its forecast: render(pace) the bars, the starts lost and the plan by role; fits()
+  // the fastest pace at which no quota runs short.
+  function limitsCalc(spent = []) {
     const list = opts.limits?.() ?? [];
-    if (!list.length) return '';
+    if (!list.length) return null;
     const order = Object.keys(LIMIT_NAMES);
     // Every line says how much is used and when it resets next. A limit whose reset time has passed is
     // at 0% until a new reading, and resets next a week (Kimi's a month) after that, or later still.
@@ -583,7 +586,11 @@ export function mountDashboard(funnels, opts = {}) {
       return y?.n ? y.pct / runsOn(k, quota, y) : z?.runs ? z.pct / z.runs : 0;
     };
     const quotaKey = ex => (ex.app === 'antigravity' ? `antigravity:${/^(gemini|orchestrator)/i.test(ex.model || '') ? 'gemini' : 'claude-gpt'}` : ex.app);
-    // Each limit as it goes: used now, its next reset; at it, where it got to and when it passed 100%.
+    // Each limit as it goes, at a pace: used now, its next reset; at it, where it got to and when it passed
+    // 100%. The roles' runs at the pace: their schedules' times at it (src/cron.js, pacedTimes); without
+    // a schedule, its runs at last week's rate times it (its agent's next run comes that much sooner or
+    // later); on a schedule, its Run now ones as they were.
+    const simulate = pace => {
     const sim = new Map(list.filter(l => l.resets).map(l => [l.key, { used: used(l), reset: nextReset(l).getTime(), first: nextReset(l).getTime(), days: l.days, at: null, out: null }]));
     const until = Math.min(now + 35 * 864e5, Math.max(now, ...[...sim.values()].map(q => q.reset)));
     const runs = [], done = new Set(), missed = new Map();
@@ -594,12 +601,12 @@ export function mountDashboard(funnels, opts = {}) {
       const exs = (l?.executors ?? []).filter(e => e.enabled !== false && e.app);
       const scheduled = !!(l?.schedule && l.schedule_on), tz = l?.time_zone ?? 'Asia/Ho_Chi_Minh';
       if (!scheduled && a.state === 'pause') continue;
-      const times = scheduled ? cronTimes(l.schedule, tz, now, until) : [];
+      const times = scheduled ? pacedTimes(l.schedule, tz, pace, now, until, launchCounts?.get(k)?.lastSched ?? null) : [];
       // The rest at last week's pace: its runs then that weren't on a schedule (Run now; without one, the
       // messages to it too; a schedule it had then isn't counted again); a role Goalcraft didn't start,
       // all its runs.
       const c = launchCounts?.get(k);
-      const extra = (c ? runsIn(c.byReason, scheduled) - (c.byReason.schedule ?? 0) : scheduled ? Math.max(0, (x?.runs ?? 0) - cronCount(l.schedule, tz, now - WEEK, now)) : x?.runs ?? 0) / WEEK;
+      const extra = (c ? runsIn(c.byReason, scheduled) - (c.byReason.schedule ?? 0) : scheduled ? Math.max(0, (x?.runs ?? 0) - cronCount(l.schedule, tz, now - WEEK, now)) : x?.runs ?? 0) / WEEK * (scheduled ? 1 : pace);
       const name = `${f.title} · ${a.agent}`;
       for (const t of times) runs.push({ t, k, l, exs, name, sched: true });
       if (extra > 0) for (let t = now + 0.5 / extra; t <= until; t += 1 / extra) runs.push({ t, k, l, exs, name, sched: false });
@@ -661,6 +668,18 @@ export function mountDashboard(funnels, opts = {}) {
       add(quotaKey(ex), perRun(k, quotaKey(ex)), t, k, name);
     }
     passReset(until + 1);
+    return { sim, plan, missed };
+    };
+    // Where a quota ends at its reset, at a pace.
+    const at = (sim, l) => { const q = sim.get(l.key); return q ? q.at ?? q.used : null; };
+    // The fastest pace at which every quota stays at most at 95% (null: none, even at ×1/8).
+    const fits = () => {
+      let best = null;
+      for (const p of PACES) { const { sim } = simulate(p); if (list.every(l => !(at(sim, l) > 95))) best = p; }
+      return best;
+    };
+    const render = pace => {
+    const { sim, plan, missed } = simulate(pace);
     const forecast = l => {
       const q = sim.get(l.key);
       if (!q) return null;
@@ -716,7 +735,70 @@ export function mountDashboard(funnels, opts = {}) {
       return [p.scheduled ? t('spend.planSched', Math.round(p.sched), Math.round(p.runs - p.sched)) : t('spend.planOther'), until].filter(Boolean).join('\n');
     };
     const planBlock = byRole.length ? `<details class="limits-plan"${spendState.planOpen ? ' open' : ''}><summary>${esc(t('spend.plan'))}</summary><ul><li class="head">${head}<span></span></li>${byRole.map(p => `<li><span class="who" title="${esc(p.name)}">${esc(p.name)}</span><span class="n" data-tip="${esc(runsTip(p))}">${esc(t('spend.runs', Math.round(p.runs)))}</span><b>${esc(fmtCost(p.usd))}</b><span class="pct">+${esc(fmtPercent(p.pct))}</span><span class="shares">${[...p.q].sort((a, b) => b[1] - a[1]).filter(([, v]) => v >= 0.05).map(([q, v]) => `${esc(quotaName(q))} +${esc(fmtPercent(v))}`).join(', ')}</span></li>`).join('')}</ul></details>` : '';
-    return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary><ul>${rows}</ul>${lostLine}${planBlock}</details>`;
+    return `<ul>${rows}</ul>${lostLine}${planBlock}`;
+    };
+    return { render, fits };
+  }
+  // The pace (one setting for all the agents, apart from their schedules): a slider over the limits,
+  // ×1/8 to ×8. Moving it plays the forecast at that pace at once; the person sets it with the button
+  // (it changes every funnel's runs). Under it, the fastest pace every quota fits at, and who set the
+  // pace now, when and why (the last changes on hover).
+  const paceFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const paceWho = c => {
+    if (!c.agent) return t('pace.byYou');
+    const f = scene.funnels.find(x => x.id === c.funnel_id), a = f && [...(f.workers ?? []), f.supervisor].find(x => x?.agent === c.agent);
+    return [a?.display_name || c.agent, f?.title].filter(Boolean).join(' · ');
+  };
+  const paceChange = c => `${paceLabel(c.pace)} · ${paceFmt.format(new Date(c.at))} · ${paceWho(c)}${c.reason ? `: ${c.reason}` : ''}`;
+  function paceBlock(calc) {
+    const st = opts.pace?.();
+    if (!st) return '';
+    const now = st.now, view = PACES.includes(spendState.paceView) ? spendState.paceView : now, fit = calc.fits();
+    const last = st.changes[0];
+    const marks = PACES.map(p => `<span class="${p === now ? 'now' : ''}">${esc(paceLabel(p))}</span>`).join('');
+    return `<div class="pace" data-now="${now}">
+      <div class="pace-top"><span data-tip="${esc(t('pace.tip'))}">${esc(t('pace.title'))}</span><b class="pace-val">${esc(paceLabel(view))}</b>
+        <span class="pace-act"${view === now ? ' hidden' : ''}><button type="button" class="pace-set">${esc(t('pace.set', paceLabel(view)))}</button><button type="button" class="pace-back">${esc(t('pace.back'))}</button></span></div>
+      <input type="range" min="-3" max="3" step="1" value="${Math.log2(view)}" aria-label="${esc(t('pace.title'))}">
+      <div class="pace-marks">${marks}</div>
+      <p class="pace-note">${esc(fit == null ? t('pace.fitsNone') : t('pace.fits', paceLabel(fit)))}${last ? `<span data-tip="${esc(st.changes.slice(0, 5).map(paceChange).join('\n'))}"> · ${esc(t('pace.lastSet', paceFmt.format(new Date(last.at)), paceWho(last)))}${last.reason ? `: ${esc(last.reason)}` : ''}</span>` : ''}</p>
+    </div>`;
+  }
+  function limitsBlock(spent = []) {
+    const calc = limitsCalc(spent);
+    if (!calc) return '';
+    const now = opts.pace?.()?.now ?? 1, view = PACES.includes(spendState.paceView) ? spendState.paceView : now;
+    return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary>${paceBlock(calc)}<div class="limits-body">${calc.render(view)}</div></details>`;
+  }
+  // Its slider and buttons: moving it plays the forecast at that pace (the bars and the plan by role,
+  // the slider itself stays); the button sets it, and the card is drawn again (redraw).
+  function bindPace(body, spent, redraw) {
+    const box = body.querySelector('.pace'), range = box?.querySelector('input[type=range]');
+    if (!box || !range) return;
+    let calc = null;
+    const show = p => {
+      spendState.paceView = p;
+      const now = Number(box.dataset.now);
+      box.querySelector('.pace-val').textContent = paceLabel(p);
+      box.querySelector('.pace-act').hidden = p === now;
+      box.querySelector('.pace-set').textContent = t('pace.set', paceLabel(p));
+      calc ??= limitsCalc(spent);
+      const target = body.querySelector('.limits-body');
+      if (calc && target) {
+        target.innerHTML = calc.render(p);
+        target.querySelector('details.limits-plan')?.addEventListener('toggle', e => { e.stopPropagation(); spendState.planOpen = e.target.open; });
+        target.querySelectorAll('.limits-plan li.head button').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); spendState.planSort = b.dataset.sort; redraw(); }));
+      }
+    };
+    range.addEventListener('input', () => show(2 ** Number(range.value)));
+    box.querySelector('.pace-back').addEventListener('click', e => { e.stopPropagation(); range.value = Math.log2(Number(box.dataset.now)); show(Number(box.dataset.now)); spendState.paceView = null; });
+    box.querySelector('.pace-set').addEventListener('click', async e => {
+      e.stopPropagation();
+      const p = 2 ** Number(range.value), btn = e.currentTarget;
+      btn.disabled = true;
+      try { await opts.onPace?.(p); spendState.paceView = null; redraw(); }
+      catch { btn.disabled = false; }
+    });
   }
   // The wake scripts, one per computer, under the spending: only runs on a computer whose script runs
   // are counted, so each shows whether it runs, whether its version is the latest, and whose runs it
@@ -972,6 +1054,7 @@ export function mountDashboard(funnels, opts = {}) {
         <ul class="spend-list">${groups.slice(0, 12).map(k => `<li${split === 'funnel' ? ` data-f="${esc(k)}" class="pick" data-tip="${esc(t('spend.pick'))}"` : split === 'agent' ? ` data-tip="${esc(agentTip(k))}"` : ''}><i style="background:${color.get(k)}"></i><span class="who">${esc(label(k))}</span><span class="n">${esc(t('spend.runs', runs.get(k) ?? 0))}</span><b>${esc(fmt(totals.get(k)))}</b></li>`).join('')}
           <li class="total"><i></i><span class="who">${esc(t('spend.all'))}</span><span class="n">${esc(t('spend.runs', runsAll))}</span><b>${esc(fmt(sum))}</b></li></ul>${limitsBlock(rows)}${scriptsBlock(scripts)}`;
       body.querySelector('details.limits:not(.scripts)')?.addEventListener('toggle', e => { spendState.limitsOpen = e.target.open; });
+      bindPace(body, rows, draw);
       body.querySelector('details.limits-plan')?.addEventListener('toggle', e => { e.stopPropagation(); spendState.planOpen = e.target.open; });
       body.querySelector('details.scripts')?.addEventListener('toggle', e => { spendState.scriptsOpen = e.target.open; });
       const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); fn(b); draw(); }));
@@ -1429,7 +1512,11 @@ export function mountDashboard(funnels, opts = {}) {
   // schedule off (the role waits on pause; Run now still starts it).
   // Spare's hint: what on and what off mean, each on its own line, the way it is now first.
   const spareTip = on => (on ? ['launch.spareOn', 'launch.spareOff'] : ['launch.spareOff', 'launch.spareOn']).map(k => t(k)).join('\n');
-  const launchTitle = (on, schedule) => (on && schedule ? `${t('launch.title')} · ${scheduleWords(schedule)}` : t('launch.paused'));
+  // At a pace other than ×1 (one for all the agents, set in Limits), it follows the schedule's words.
+  const launchTitle = (on, schedule) => {
+    const p = opts.pace?.()?.now ?? 1;
+    return on && schedule ? `${t('launch.title')} · ${scheduleWords(schedule)}${p !== 1 ? ` · ${t('launch.pace', paceLabel(p))}` : ''}` : t('launch.paused');
+  };
   // What the person last saved in a role's Launch, kept for two minutes: a save takes a few seconds and
   // goes on when the card is closed, and the board's data may be from before it, so the card opened
   // again shows what was saved, not the old schedule.

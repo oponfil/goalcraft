@@ -1,7 +1,10 @@
 // The demo: made-up funnels from src/data.js, with time running fast.
-import { FUNNELS, SUP_RUNS } from './data.js?v=9bf0f22d';
-import { mountDashboard } from './dashboard.js?v=9bf0f22d';
-import { t } from './i18n.js?v=9bf0f22d';
+import { FUNNELS, SUP_RUNS } from './data.js?v=a82de16c';
+import { mountDashboard } from './dashboard.js?v=a82de16c';
+import { t } from './i18n.js?v=a82de16c';
+
+// The demo's pace (Limits): set here, it stays for the visit.
+let demoPace = { now: 1, changes: [{ pace: 1, at: Date.now() - 2 * 864e5, agent: null, reason: null }] };
 
 mountDashboard(FUNNELS, {
   clock: scene => t('demo.clock', Math.floor(scene.days) + 1),
@@ -12,6 +15,8 @@ mountDashboard(FUNNELS, {
   history: demoHistory,
   spending: demoSpending,
   limits: demoLimits,
+  pace: () => demoPace,
+  onPace: async p => { demoPace = { now: p, changes: [{ pace: p, at: Date.now(), agent: null, reason: null }, ...demoPace.changes] }; },
   wakeScripts: demoWakeScripts,
 });
 

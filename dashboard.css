@@ -569,6 +569,21 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 #pop details.limits .bar i.fc { position: absolute; top: 0; opacity: 0.35; }
 #pop details.limits .fc-icon { display: inline-flex; cursor: help; }
 #pop details.limits details.limits-plan { margin-top: 10px; }
+/* The pace over the limits: a slider ×1/8 to ×8, the forecast below plays at it while it moves. */
+#pop details.limits .pace { margin: 10px 0 4px; }
+#pop details.limits .pace-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#pop details.limits .pace-top > span:first-child { cursor: help; }
+#pop details.limits .pace-val { min-width: 0; text-align: left; }
+#pop details.limits .pace-act { display: inline-flex; gap: 6px; margin-left: auto; }
+#pop details.limits .pace-act[hidden] { display: none; }
+#pop details.limits .pace-act button { font: inherit; font-size: 12px; padding: 2px 8px; background: none; border: 2px solid var(--border); color: var(--text); cursor: pointer; }
+#pop details.limits .pace-act .pace-set { border-color: #F2C14E; color: #F2C14E; }
+#pop details.limits .pace-act button:disabled { opacity: 0.45; cursor: wait; }
+#pop details.limits .pace input[type=range] { width: 100%; margin: 8px 0 2px; accent-color: #F2C14E; cursor: pointer; }
+#pop details.limits .pace-marks { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+#pop details.limits .pace-marks .now { color: var(--text); font-weight: 600; }
+#pop details.limits .pace-note { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+#pop details.limits .pace-note span[data-tip] { cursor: help; }
 #pop details.limits details.limits-plan ul { grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1.2fr); font-size: 13px; }
 #pop details.limits details.limits-plan .pct { white-space: nowrap; }
 /* The column titles: a click sorts by it (the one sorted by underlined). */

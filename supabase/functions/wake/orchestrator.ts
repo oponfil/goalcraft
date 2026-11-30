@@ -7,6 +7,7 @@
 // can do. The script takes one (claim), starts the app, and says when the app has finished (done); the
 // agent itself says when it begins and ends its run (set_agent_state, see the MCP server).
 import cronParser from 'npm:cron-parser@4.9.0'
+import { paceLabel, paceOf, pacedDue, pacedNext } from '../_shared/pace.ts'
 
 const MIN_GAP_MS = 10 * 60e3      // a role starts on its schedule at most this often
 export const SILENT = 10 * 60e3  // the board's amber triangle: this long without a word, a run is over
@@ -92,7 +93,7 @@ export function noteLink(url: string): string {
 }
 
 // The note an executor starts with: who the role is and where its instructions are; the rest is in them.
-export function prompt(role: Row, funnel: Row, presence: Row | null, ex: Row, reason: string) {
+export function prompt(role: Row, funnel: Row, presence: Row | null, ex: Row, reason: string, pace = 1) {
   const zone = presence?.zone == null ? '"supervisor"' : String(presence.zone)
   const name = presence?.display_name ? ` ("${presence.display_name}")` : ''
   const why = { schedule: 'a scheduled run', message: 'a message for you', answer: 'the person answered your question', reply: 'another agent replied to your message', manual: 'the person pressed Run now' }[reason] ?? 'a run'
@@ -104,6 +105,7 @@ export function prompt(role: Row, funnel: Row, presence: Row | null, ex: Row, re
     role.guide_url ? `3. Read your own instructions and follow them for this run: ${noteLink(role.guide_url)}` : '3. You have no instructions of your own yet: work as the funnel\'s guide says for your zone.',
     '4. Call get_messages and take the answers to your questions (get_answer); reply to each in one short line.',
     `5. At the end write what this run did into the "last run" block of your instructions, then set_agent_state(sleep) with summary, what this run did in one short line${scheduled ? ' (no next_run_at: Goalcraft starts you on the role\'s schedule)' : ' with next_run_at, when you should run next'}.`,
+    ...(pace !== 1 ? [`The person's agents run at pace ${paceLabel(pace)} now (one setting for all of them, apart from each role's schedule: set_pace, see list_funnels): ${scheduled ? `your schedule "${role.schedule}" runs ${pace < 1 ? `only every ${Math.round(1 / pace)}th of its times` : `${pace} times as often`}` : `the next_run_at you name is ${pace < 1 ? `${Math.round(1 / pace)} times further` : `${pace} times nearer`}`}.`] : []),
     'If something you need doesn\'t work (a tool or connector such as Basic Memory, a browser or a sheet is missing or fails, a note or page won\'t open, access is denied), don\'t retry it again and again, guess or go on without it: stop at once and ask the person with set_agent_state(ask, question): what failed, its error, and what exactly they should connect or fix, where. Then wait for the answer as usual.',
   ]
   return lines.join('\n')
@@ -132,7 +134,7 @@ async function chatPc(admin: any, funnelId: string, agent: string, url: string |
 // One pass for one person (see above). Returns the starts this computer (key) may take now.
 export async function dispatch(admin: any, user: string, key: Row) {
   const now = Date.now(), iso = (t: number) => new Date(t).toISOString()
-  const [roles, execs, open, keys, readings, presence, funnels, unread, answered, replied] = await Promise.all([
+  const [roles, execs, open, keys, readings, presence, funnels, unread, answered, replied, pace] = await Promise.all([
     admin.from('role_launch').select('*').eq('user_id', user),
     admin.from('role_executors').select('*').eq('user_id', user).order('position'),
     admin.from('role_launches').select('*').eq('user_id', user).is('ended_at', null),
@@ -145,6 +147,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
     // Another agent's reply to what a role wrote to it: the role reads it in the conversation it wrote from.
     admin.from('agent_messages').select('id, funnel_id, from_agent, from_chat, replied_at').eq('user_id', user).not('from_agent', 'is', null)
       .not('replied_at', 'is', null).is('reply_read_at', null).is('reply_woken_at', null).gte('replied_at', iso(now - 86400e3)),
+    paceOf(admin, user),
   ])
   if (roles.error || execs.error || open.error || keys.error) throw new Error('orchestrator: read failed')
   if (!roles.data?.length) return []
@@ -201,19 +204,23 @@ export async function dispatch(admin: any, user: string, key: Row) {
       p.state = 'pause'
     }
     // Turned on again: the pause that came of it ends, and the role sleeps until its next time.
+    const lastDue = async (reason: string) => {
+      const { data } = await admin.from('role_launches').select('due_at, created_at').eq('funnel_id', role.funnel_id).eq('agent', role.agent)
+        .eq('reason', reason).order('due_at', { ascending: false }).limit(1)
+      return data?.[0] ?? null
+    }
+    // The role's last start on its schedule (a slower pace counts its times on from it).
+    const lastSched = await lastDue('schedule')
+    let lastAt: number | null = lastSched ? Date.parse(lastSched.due_at) : null
+    const nextAt = () => { const t = pacedNext(role.schedule, role.time_zone, pace, now, lastAt); return t == null ? null : iso(t) }
     if (scheduled && p && p.state === 'pause' && p.pause_reason === SCHEDULE_OFF) {
-      const at = cronNext(role.schedule, role.time_zone, new Date(now))?.toISOString() ?? null
+      const at = nextAt()
       await admin.from('presence').update({ state: 'sleep', pause_reason: null, next_run_at: at }).eq('funnel_id', role.funnel_id).eq('agent', role.agent)
       Object.assign(p, { state: 'sleep', pause_reason: null, next_run_at: at })
     }
     // Paused: nothing starts it but the person's Run now.
     const paused = p?.state === 'pause'
     const queued = starts.find((l: Row) => !l.claimed_at)
-    const lastDue = async (reason: string) => {
-      const { data } = await admin.from('role_launches').select('due_at, created_at').eq('funnel_id', role.funnel_id).eq('agent', role.agent)
-        .eq('reason', reason).order('due_at', { ascending: false }).limit(1)
-      return data?.[0] ?? null
-    }
     // Due now: the schedule's last time (not before the role was set up or last changed), the time the
     // agent named (without a schedule), a message or an answer. The schedule's starts queue up behind a
     // run that takes longer than its step (each its turn, one run at a time; at most every 10 minutes);
@@ -221,13 +228,12 @@ export async function dispatch(admin: any, user: string, key: Row) {
     let due: { reason: string, at: number } | null = null
     if (!paused) {
       if (scheduled) {
-        const prev = cronPrev(role.schedule, role.time_zone, new Date(now))
-        const last = await lastDue('schedule')
-        if (prev && prev.getTime() > Date.parse(role.updated_at) && (!last || Date.parse(last.due_at) < prev.getTime())
-          && (!last || prev.getTime() - Date.parse(last.due_at) >= MIN_GAP_MS)) due = { reason: 'schedule', at: prev.getTime() }
+        // At the pace (see _shared/pace.ts): its time due by now, if it hasn't run at it.
+        const prev = pacedDue(role.schedule, role.time_zone, pace, now, lastAt)
+        if (prev != null && prev > Date.parse(role.updated_at) && (lastAt == null || lastAt < prev)
+          && (lastAt == null || prev - lastAt >= MIN_GAP_MS)) due = { reason: 'schedule', at: prev }
       } else if (!queued && p?.state === 'sleep' && p.next_run_at && Date.parse(p.next_run_at) <= now) {
-        const last = await lastDue('schedule')
-        if (!last || Date.parse(last.due_at) < Date.parse(p.next_run_at)) due = { reason: 'schedule', at: Date.parse(p.next_run_at) }
+        if (lastAt == null || lastAt < Date.parse(p.next_run_at)) due = { reason: 'schedule', at: Date.parse(p.next_run_at) }
       }
       const msgs = (unread.data ?? []).filter((m: Row) => m.funnel_id === role.funnel_id && m.agent === role.agent)
       const ans = (answered.data ?? []).filter((a: Row) => a.funnel_id === role.funnel_id && a.agent === role.agent)
@@ -263,13 +269,14 @@ export async function dispatch(admin: any, user: string, key: Row) {
       if (due) {
         const { data } = await admin.from('role_launches').insert({ funnel_id: role.funnel_id, agent: role.agent, user_id: user, reason: due.reason, due_at: iso(due.at), ...chat }).select('*').single()
         if (data) starts.push(data)
+        if (data && due.reason === 'schedule') lastAt = due.at
       }
     }
     // A paused role's waiting starts go, except the person's Run now.
     for (const l of starts.filter((l: Row) => !l.claimed_at && paused && l.reason !== 'manual')) await end(l, 'skipped', 'the role is on pause')
 
     // How far ahead the even mode looks: to the role's next start after this one (a day without a schedule).
-    const horizon = (scheduled && cronNext(role.schedule, role.time_zone, new Date(now))?.getTime()) || now + 86400e3
+    const horizon = (scheduled && pacedNext(role.schedule, role.time_zone, pace, now, lastAt)) || now + 86400e3
     // Busy: a start taken and not over, or the agent at work by itself (reporting): the waiting one waits.
     const busy = starts.some((l: Row) => l.claimed_at) || (p && (p.state === 'work' || p.state === 'ask') && now - Date.parse(p.updated_at) < SILENT)
     // The one whose turn it is: the oldest waiting.
@@ -317,7 +324,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
           const f = fun.get(role.funnel_id)
           offer.push({ resume,
             launch: waiting.id, funnel_id: f?.key, agent: role.agent, app: ex.app, model: ex.model, effort: ex.effort,
-            new_chat: ex.new_chat, full_access: ex.full_access, bot_id: ex.bot_id, prompt: prompt(role, f ?? {}, p, ex, waiting.reason),
+            new_chat: ex.new_chat, full_access: ex.full_access, bot_id: ex.bot_id, prompt: prompt(role, f ?? {}, p, ex, waiting.reason, pace),
             // The conversation's name in its app (a run from the command line has none: the app shows its folder).
             title: p?.display_name || role.agent,
           })
@@ -329,7 +336,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
     if (!busy && p && (p.state === 'sleep' || p.state === 'pause')) {
       const patch: Row = {}
       if (scheduled && p.state === 'sleep') {
-        const at = cronNext(role.schedule, role.time_zone, new Date(now))?.toISOString() ?? null
+        const at = nextAt()
         if (at && p.next_run_at !== at && Date.parse(p.next_run_at ?? '0') !== Date.parse(at)) patch.next_run_at = at
       }
       if (Object.keys(patch).length) await admin.from('presence').update(patch).eq('funnel_id', role.funnel_id).eq('agent', role.agent)

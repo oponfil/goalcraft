@@ -60,3 +60,31 @@ export const cronCount = (cron, tz, from, to) => times(cron, tz, from, to, 10000
 
 // Its times after `from` up to `to`.
 export const cronTimes = (cron, tz, from, to) => times(cron, tz, from, to, 100000);
+
+// The pace: one setting for all of the person's agents, 2^n from 1/8 to 8, apart from each role's
+// schedule (see supabase/functions/_shared/pace.ts, which the orchestrator runs them by). Its times at a
+// pace: slower, every 2nd, 4th, 8th of them, counted on from its last run on it (`last`; without one,
+// from the first); faster, each step between two of them split in 2, 4, 8, unless the step is over
+// twice as long as one next to it (a night, a weekend), which keeps its first time only. At most one
+// every 10 minutes.
+export const PACES = [0.125, 0.25, 0.5, 1, 2, 4, 8];
+export const paceLabel = p => (p < 1 ? `×1/${Math.round(1 / p)}` : `×${p}`);
+export function pacedTimes(cron, tz, pace, from, to, last = null) {
+  if (!pace || pace === 1) return times(cron, tz, from, to, 100000);
+  if (pace < 1) {
+    const k = Math.round(1 / pace), since = last != null && last < from && last > from - 35 * 1440 * MIN ? last : null;
+    const all = times(cron, tz, since ?? from - MIN, to, 100000);
+    return all.filter((t, i) => (since != null ? (i + 1) % k === 0 : i % k === 0) && t > from);
+  }
+  const m = Math.round(pace), W = 8 * 1440 * MIN, all = times(cron, tz, from - W, to + W, 100000), out = [];
+  for (let i = 0; i + 1 < all.length && all[i] <= to; i++) {
+    const a = all[i], b = all[i + 1];
+    const near = Math.min(i > 0 ? a - all[i - 1] : Infinity, i + 2 < all.length ? all[i + 2] - b : Infinity);
+    const n = b - a <= 2 * near ? m : 1;
+    for (let j = 0; j < n; j++) {
+      const t = a + j * (b - a) / n;
+      if (t > from && t <= to && (!out.length || t - out[out.length - 1] >= 10 * MIN)) out.push(t);
+    }
+  }
+  return out;
+}

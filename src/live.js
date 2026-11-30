@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=9bf0f22d';
-import { cronNext } from './cron.js?v=9bf0f22d';
-import { runStart, runsIn } from './runs.js?v=9bf0f22d';
+import { supabase } from './auth.js?v=a82de16c';
+import { cronNext } from './cron.js?v=a82de16c';
+import { runStart, runsIn } from './runs.js?v=a82de16c';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -204,6 +204,9 @@ let openStarts = new Map();
 // A role's starts over the last week, by "funnel id|agent": by why each was made and by app (see runStart),
 // so its card's cost a run is a run's with what came back to it (see dayUsage).
 let weekStarts = new Map();
+// The pace of all the person's agents (see src/cron.js, pacedTimes) and its last changes, newest first:
+// { pace, at, agent, reason, funnel_id }, agent null for the person's own.
+let pace = { now: 1, changes: [] };
 
 
 // A week's starts of a role added up (see weekStarts, launchCounts): every one, and by reason and app.
@@ -213,6 +216,8 @@ const countStarts = rows => {
     const k = `${l.funnel_id}|${l.agent}`, x = out.get(k) ?? { all: 0, byReason: {}, apps: {} };
     x.all++;
     x.byReason[l.reason] = (x.byReason[l.reason] ?? 0) + 1;
+    // Its last start on its schedule: a slower pace counts the schedule's times on from it.
+    if (l.reason === 'schedule' && l.due_at && !(Date.parse(l.due_at) < x.lastSched)) x.lastSched = Date.parse(l.due_at);
     if (l.app) (x.apps[l.app] ??= {})[l.reason] = (x.apps[l.app][l.reason] ?? 0) + 1;
     out.set(k, x);
   }
@@ -280,7 +285,7 @@ export async function loadFunnels() {
     const rateOf = new Map((rates.data ?? []).map(r => [keyOf(r), r]));
     limits = Object.fromEntries(keys.map(k => [k, limitRate(readings.data.filter(r => keyOf(r) === k), LIMIT_MIN[k.split(':')[0]], rateOf.get(k))]));
   }
-  const [funnels, reports, usage, keys, opened, started] = await Promise.all([
+  const [funnels, reports, usage, keys, opened, started, paces] = await Promise.all([
     supabase.from('funnels')
       .select(`id, title, position, theme, source_url, guide_url, result, goal_total, goal_due, results, result_titles, output_flow_per_day,
         stages (key, position, label, count, active, fill_percent, flow_per_day),
@@ -307,10 +312,13 @@ export async function loadFunnels() {
     // The week's starts (see weekStarts).
     all(() => supabase.from('role_launches').select('funnel_id, agent, reason, app').not('started_at', 'is', null)
       .gte('started_at', new Date(now - 7 * DAY).toISOString()).order('started_at')),
+    // The pace and its last changes (see paceState).
+    supabase.from('pace_changes').select('pace, at, agent, reason, funnel_id').order('at', { ascending: false }).limit(10),
   ]);
   if (funnels.error) throw funnels.error;
   openStarts = new Map();
   if (!started.error) weekStarts = countStarts(started.data);
+  if (!paces.error) pace = { now: paces.data.length ? Number(paces.data[0].pace) : 1, changes: paces.data.map(c => ({ ...c, pace: Number(c.pace), at: Date.parse(c.at) })) };
   for (const l of opened.data ?? []) openStarts.set(`${l.funnel_id}|${l.agent}`, [...(openStarts.get(`${l.funnel_id}|${l.agent}`) ?? []), l]);
   computers = new Map((keys.data ?? []).map(k => [k.id, { name: k.computer, os: k.os }]));
   // The run each open chat (an agent's, a question's) was worked in: its app, model, effort and computer,
@@ -358,6 +366,14 @@ export async function answer(questionId, text) {
 
 // Each plan's limit as last read, for the spending card's list: how much is used and when it resets
 // (a week, Kimi's a month). Only weekly or monthly ones: Claude's 5-hour window isn't kept here.
+export const paceState = () => pace;
+// The person sets the pace on the board (Limits): a new row, the pace from now on.
+export async function setPace(p) {
+  const { error } = await supabase.from('pace_changes').insert({ pace: p });
+  if (error) throw error;
+  pace = { now: p, changes: [{ pace: p, at: Date.now(), agent: null, reason: null, funnel_id: null }, ...pace.changes].slice(0, 10) };
+}
+
 export function planLimits() {
   return Object.entries(limits).filter(([key, l]) => l.week != null && SUPPORTED.has(key.split(':')[0]))
     .map(([key, l]) => ({ key, used: l.week, resets: l.resets, days: LIMIT_DAYS[key.split(':')[0]] ?? 7 }));
@@ -404,7 +420,7 @@ export async function wakeScripts() {
 // each app took. The limits' forecast takes the role's other starts on at that pace, apart from its
 // schedule's, and a run's share of a quota over the starts its app took.
 export async function launchCounts() {
-  const { data, error } = await all(() => supabase.from('role_launches').select('funnel_id, agent, reason, app')
+  const { data, error } = await all(() => supabase.from('role_launches').select('funnel_id, agent, reason, app, due_at')
     .not('started_at', 'is', null).gte('started_at', new Date(Date.now() - 7 * DAY).toISOString()).order('started_at'));
   if (error) throw error;
   // Every start, and by why it was made and by app: its runs, as the card counts them, by runsIn.

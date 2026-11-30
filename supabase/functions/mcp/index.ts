@@ -8,6 +8,7 @@ import { pipeline } from 'npm:@supabase/middleware@1.0.0'
 import { withOAuthProtectedResource, withSupabase } from 'npm:@supabase/server@1.9.0'
 import { z } from 'npm:zod@4.6.5'
 import { emailQuestion } from './notify.ts'
+import { PACES, paceLabel, paceOf, pacedAt, pacedNext } from '../_shared/pace.ts'
 import { beginLaunch, chatComputer, claudeRunChat, cronMinGap, cronNext, MIN_GAP, endLaunches, LAUNCH_PROVIDER, launchedApp, roleOf } from './launch.ts'
 
 type Db = any // the Supabase client scoped to the caller
@@ -56,6 +57,7 @@ Supervisor: one agent per funnel may stand over the whole funnel instead of work
 The person's tasks: the things only the person can do for a funnel (take a test task, fill in a form, answer a recruiter), shown to them on the dashboard. Every agent of the funnel, supervisor or worker, sees the same list (list_funnels tasks) and changes it the same way with set_tasks: adds a task when the person asks or when there is something only they can do, marks what is done, keeps the order. What an agent can't go on without is a question, not a task: never both. The place holds one agent; if your name already works a zone of this funnel, take another name for this place (supervisor).
 Messages: the person can write to you from your card on the dashboard at any time, not only answer your questions, and any agent of a funnel can write to any other agent of the same funnel, the supervisor or a worker (send_message): a worker asks the supervisor or tells the next stage's agent what it handed over, the supervisor gives a worker a task. Only within one funnel. On every run, after set_agent_state(work), call get_messages with your agent name (its answer to set_agent_state also says how many wait for you: new_messages); read them, do what they ask, and reply to each in one short line with reply(message_id). The person may run a script that wakes your conversation when a message or an answer comes, or when you missed your run: then you get a short note to check Goalcraft; do so as above. An agent on the person's own computer (Claude Code, Codex; macOS or Windows) may offer to set that script up there: with the person's OK it calls create_wake_key and runs the install command it returns for that system. Each computer the agents work on needs its own (it wakes only the agents whose conversation is on it); list_funnels shows them as wake_script.computers. The script updates itself. When a supervisor sees a computer with update_needed (an old script), running false for one that was set up, or problems (an error above all: claude_signed_out means the person runs claude auth login in a terminal on that computer), it tells the person once (not on every run): on that computer it asks whether to update and, on yes, runs its update command; elsewhere it adds a task for them (set_tasks) with that command.
 Your name: the dashboard and emails show you by your model's name (Claude, ChatGPT…) unless you give your own short name with set_agent_state(name); give one when the person asks you to rename yourself.
+Pace: one setting for all of the person's agents, apart from each role's schedule: how much faster or slower than their schedules the roles Goalcraft starts run, ×1/8, ×1/4, ×1/2, ×1 (as set), ×2, ×4 or ×8 (list_funnels pace). Slower, a role runs on every 2nd, 4th, 8th of its schedule's times; faster, each step of its schedule is split in 2, 4, 8 (not a night or a weekend, a step over twice as long as the one next to it); without a schedule, the next_run_at its agent names is that many times further or nearer. The person sets it on the dashboard (Limits, where they see how the quotas would go at it); any agent may set it too (set_pace), with a reason, say a plan's quota runs out before it resets or much of it would go unused: it changes every funnel's pace, so do it only for such a reason, and tell the person in your status.
 Delete a funnel (delete_funnel) only when the person asks for it.
 Plans: free has up to 3 funnels with up to 3 stages each and one agent per zone; Pro has up to 10 funnels with up to 5 stages each and six agents per zone. list_funnels tells which plan the person has.
 Report only counts, dates and links: the items themselves stay in the person's own sources.
@@ -226,7 +228,31 @@ function server(db: Db, caller: Caller) {
     description: 'The person\'s plan with its limits, their wake scripts if they set them up (wake_script: one per computer, with its version, whether it runs, its problems and, for an old one that doesn\'t update itself yet, the update command), and their goal funnels: stages with counts, results, goal, agents present, open questions, and answers you still owe a short reply to (answers_to_reply).',
     inputSchema: req({}),
     annotations: { title: 'List funnels', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  }, async () => text({ ...(await plan(db)), wake_script: await wakeScript(), funnels: await funnels(db) }))
+  }, async () => text({ ...(await plan(db)), wake_script: await wakeScript(), pace: await paceInfo(db), funnels: await funnels(db) }))
+
+  // The pace now and its last changes (who set it, when, why).
+  async function paceInfo(db: Db) {
+    const rows = check(await db.from('pace_changes').select('pace, at, agent, reason, funnels (key)').order('at', { ascending: false }).limit(5)) as any[]
+    const now = rows.length ? Number(rows[0].pace) : 1
+    return { pace: now, label: paceLabel(now), changes: rows.map(r => ({ pace: Number(r.pace), at: r.at, by: r.agent ? { agent: r.agent, funnel_id: r.funnels?.key ?? null } : 'person', ...(r.reason && { reason: r.reason }) })) }
+  }
+
+  s.registerTool('set_pace', {
+    title: 'Set the pace',
+    description: 'The pace of all of the person\'s agents that Goalcraft starts, every funnel\'s (one setting, apart from each role\'s schedule, which stays as it was set): 0.125, 0.25, 0.5 (slower: every 8th, 4th, 2nd time of a schedule), 1 (as scheduled), 2, 4, 8 (faster: a schedule\'s steps split in 2, 4, 8; without a schedule the next_run_at its agent names is that many times nearer). Any agent may set it, with the reason the person will read: say, a plan\'s quota runs out before it resets (slower), or much of it would go unused (faster). The person sees the forecast of their quotas at each pace on the dashboard (Limits); prefer to ask them when unsure.',
+    inputSchema: req({
+      funnel_id: funnelId,
+      agent: agent.describe('You'),
+      pace: z.number().refine(p => PACES.includes(p), 'one of 0.125, 0.25, 0.5, 1, 2, 4, 8').describe('0.125, 0.25, 0.5, 1, 2, 4 or 8'),
+      reason: z.string().min(3).max(300).describe('Why, in one line in the person\'s language, e.g. "Квота Grok кончится в четверг, до сброса в субботу"'),
+    }),
+    annotations: { title: 'Set the pace', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (a) => {
+    const f = await funnelRow(db, a.funnel_id)
+    const was = await paceOf(caller.admin, caller.id)
+    if (was !== a.pace) check(await caller.admin.from('pace_changes').insert({ user_id: caller.id, pace: a.pace, funnel_id: f.id, agent: a.agent, reason: a.reason }))
+    return text({ pace: a.pace, label: paceLabel(a.pace), was, changed: was !== a.pace })
+  })
 
   s.registerTool('upsert_funnel', {
     title: 'Create or update a funnel',
@@ -419,8 +445,15 @@ function server(db: Db, caller: Caller) {
     if (chat_url === undefined && launched === 'antigravity' && newRun) chat_url = 'antigravity://'
     let state = a.state, next_run_at = a.next_run_at ?? null, reason = a.reason ?? null
     if (role && state === 'sleep') {
-      if (role.schedule && role.schedule_on) next_run_at = cronNext(role.schedule, role.time_zone)
-      else if (!next_run_at) { state = 'pause'; reason = reason ?? 'нет расписания, время следующего запуска не названо' }
+      // At the person's pace (see _shared/pace.ts): the schedule's next run at it, or the time the agent
+      // named that many times nearer or further.
+      const pace = await paceOf(caller.admin, caller.id), now = Date.now()
+      if (role.schedule && role.schedule_on) {
+        const { data } = await caller.admin.from('role_launches').select('due_at').eq('funnel_id', f.id).eq('agent', a.agent).eq('reason', 'schedule').order('due_at', { ascending: false }).limit(1)
+        const t = pacedNext(role.schedule, role.time_zone, pace, now, data?.[0] ? Date.parse(data[0].due_at) : null)
+        next_run_at = t == null ? cronNext(role.schedule, role.time_zone) : new Date(t).toISOString()
+      } else if (!next_run_at) { state = 'pause'; reason = reason ?? 'нет расписания, время следующего запуска не названо' }
+      else if (pace !== 1) next_run_at = new Date(pacedAt(Date.parse(next_run_at), pace, now)).toISOString()
     }
     const run = !newRun ? {} : zone == null ? { run_base: null, run_added: null, run_manual: false }
       : { run_base: (await zoneTargets(db, f.id))(zone), run_added: 0, run_manual: false }
