@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=a82de16c';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=a82de16c';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=a82de16c';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=a82de16c';
-import { runsIn, runStart } from './runs.js?v=a82de16c';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=ac206050';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=ac206050';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=ac206050';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=ac206050';
+import { runsIn, runStart } from './runs.js?v=ac206050';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1166,8 +1166,11 @@ export function mountDashboard(funnels, opts = {}) {
     const run = a.chatRun, app = run?.app ? (APP_NAMES[run.app] ?? run.app) : (info.product || (known ? info.name : ''));
     const model = modelName(run?.model);
     const how = [model && model.startsWith(app) ? '' : app, model, run?.effort].filter(Boolean).join(' · ');
-    // And what it costs, as in its card: "$4.60 per run, $750 a week".
-    return [name, how, costLine(a.usage)].filter(Boolean).join('\n');
+    // How often it runs, as its card's Launch says ("Launch · every 12 h from 0:30", at a pace other than
+    // ×1 with it; "Paused" off its schedule), for a role Goalcraft starts; then what it costs, as in its
+    // card: "$4.60 per run, $750 a week".
+    const when = a.launch ? launchTitle(a.launch.schedule_on, a.launch.schedule) : '';
+    return [name, how, when, costLine(a.usage)].filter(Boolean).join('\n');
   }
   // The service a list or notes link leads to, by its address; any other site by its own name.
   function sheetPlace(url) {

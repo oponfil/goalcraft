@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=a82de16c';
-import { cronNext } from './cron.js?v=a82de16c';
-import { runStart, runsIn } from './runs.js?v=a82de16c';
+import { supabase } from './auth.js?v=ac206050';
+import { cronNext } from './cron.js?v=ac206050';
+import { runStart, runsIn } from './runs.js?v=ac206050';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
