@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=b2434588';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=b2434588';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=b2434588';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=b2434588';
-import { runsIn, runStart } from './runs.js?v=b2434588';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=cf9b91a1';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=cf9b91a1';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=cf9b91a1';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=cf9b91a1';
+import { runsIn, runStart } from './runs.js?v=cf9b91a1';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -792,7 +792,7 @@ export function mountDashboard(funnels, opts = {}) {
     // who set it, when and why; how fast every quota still fits (or which goes over at any pace); what it is.
     const tipText = [
       last ? t('pace.lastSet', paceLabel(now), paceWho(last), paceFmt.format(new Date(last.at))) + (last.reason ? `: ${last.reason}` : '') : t('pace.now', paceLabel(now)),
-      fit.best != null ? t('pace.fits', paceLabel(fit.best)) : t('pace.fitsNone', fit.short.join(', ')),
+      fit.best === PACES[PACES.length - 1] ? t('pace.fitsAll') : fit.best != null ? t('pace.fits', paceLabel(fit.best)) : t('pace.fitsNone', fit.short.join(', ')),
       t('pace.tip'),
     ].join('\n');
     return `<div class="pace" data-now="${now}">

@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=b2434588';
-import vi from './lang/vi.js?v=b2434588';
-import ja from './lang/ja.js?v=b2434588';
-import pt from './lang/pt.js?v=b2434588';
-import tr from './lang/tr.js?v=b2434588';
-import ko from './lang/ko.js?v=b2434588';
+import es from './lang/es.js?v=cf9b91a1';
+import vi from './lang/vi.js?v=cf9b91a1';
+import ja from './lang/ja.js?v=cf9b91a1';
+import pt from './lang/pt.js?v=cf9b91a1';
+import tr from './lang/tr.js?v=cf9b91a1';
+import ko from './lang/ko.js?v=cf9b91a1';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -389,7 +389,8 @@ const STRINGS = {
   // The pace: one setting for all the agents, apart from their schedules (Limits).
   'pace.title': L('Pace', 'Темп'),
   'pace.tip': L('One pace for all agents, apart from their schedules: slower runs them less often, faster more often.', 'Один темп для всех агентов поверх их расписаний: медленнее — реже, быстрее — чаще.'),
-  'pace.fits': L(p => `Quotas fit up to ${p}`, p => `Квоты укладываются до ${p}`),
+  'pace.fits': L(p => `Quotas last at ${p} and slower`, p => `Квот хватит при темпе ${p} и медленнее`),
+  'pace.fitsAll': L('Quotas last at any pace', 'Квот хватит при любом темпе'),
   'pace.fitsNone': L(q => `Won't fit at any pace: ${q}`, q => `Не уложится ни при каком темпе: ${q}`),
   'pace.usedNow': L((q, p) => `${q} (${p} used now)`, (q, p) => `${q} (уже ${p})`),
   'pace.lastSet': L((p, who, at) => `Pace ${p}, set ${who} ${at}`, (p, who, at) => `Темп ${p}, поставлен ${who} ${at}`),
