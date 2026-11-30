@@ -225,10 +225,16 @@ function server(db: Db, caller: Caller) {
 
   s.registerTool('list_funnels', {
     title: 'List funnels',
-    description: 'The person\'s plan with its limits, the plans\' quotas they turned off (quotas_off: claude, codex, antigravity:gemini, antigravity:claude-gpt, grok; Goalcraft starts no role on them), their wake scripts if they set them up (wake_script: one per computer, with its version, whether it runs, its problems and, for an old one that doesn\'t update itself yet, the update command), and their goal funnels: stages with counts, results, goal, agents present, open questions, and answers you still owe a short reply to (answers_to_reply).',
-    inputSchema: req({}),
+    description: 'The person\'s plan with its limits (give funnel_id to get only your funnel: that is all a role needs; leave it out only to see every funnel), the plans\' quotas they turned off (quotas_off: claude, codex, antigravity:gemini, antigravity:claude-gpt, grok; Goalcraft starts no role on them), their wake scripts if they set them up (wake_script: one per computer, with its version, whether it runs, its problems and, for an old one that doesn\'t update itself yet, the update command), and their goal funnels: stages with counts, results, goal, agents present, open questions, and answers you still owe a short reply to (answers_to_reply).',
+    inputSchema: req({
+      funnel_id: funnelId.optional().describe('Just this funnel: what a role needs, its own (its agents, questions, tasks, launch settings), with the pace and quotas off. Leave out only to see them all, as to set up a funnel or pick one'),
+    }),
     annotations: { title: 'List funnels', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  }, async () => text({ ...(await plan(db)), wake_script: await wakeScript(), pace: await paceInfo(db), quotas_off: await quotasOff(db), funnels: await funnels(db) }))
+  // With funnel_id, its funnel only: every funnel and the wake scripts went into every role's context
+  // (a role reads it each run, and each step after reads it again).
+  }, async ({ funnel_id }) => funnel_id
+    ? text({ ...(await plan(db)), pace: await paceInfo(db), quotas_off: await quotasOff(db), funnels: await funnels(db, funnel_id) })
+    : text({ ...(await plan(db)), wake_script: await wakeScript(), pace: await paceInfo(db), quotas_off: await quotasOff(db), funnels: await funnels(db) }))
 
   // The plans' quotas the person turned off on the dashboard (Limits): Goalcraft starts no role on them.
   async function quotasOff(db: Db) {
@@ -363,7 +369,9 @@ function server(db: Db, caller: Caller) {
     if (results != null) rows.push({ funnel_id: f.id, stage_key: null as unknown as string, value: results })
     if (rows.length) check(await db.from('count_reports').insert(rows))
     await updateRuns(db, f.id)
-    return text(await one(db, funnel_id))
+    // What was saved, not the whole funnel (about 10K characters, kept in the agent's context to the end
+    // of its run and read again at each step): list_funnels with funnel_id shows it when needed.
+    return text({ saved: Object.keys(counts).length, ...(results != null && { results }) })
   })
 
   s.registerTool('add_result', {
@@ -382,7 +390,7 @@ function server(db: Db, caller: Caller) {
     check(await db.from('funnels').update({ results: results + 1, ...(title && { result_titles: titles }) }).eq('id', f.id))
     check(await db.from('count_reports').insert({ funnel_id: f.id, stage_key: null, value: results + 1 }))
     await updateRuns(db, f.id)
-    return text(await one(db, funnel_id))
+    return text({ results: results + 1 })
   })
 
   s.registerTool('set_agent_state', {
@@ -496,7 +504,10 @@ function server(db: Db, caller: Caller) {
     }, { onConflict: 'funnel_id,agent' }))
     // What waits for this agent: messages from the person it has not read yet.
     const unread = check(await db.from('agent_messages').select('id').eq('funnel_id', f.id).eq('agent', a.agent).is('read_at', null)) as unknown[]
-    return text({ question_id, new_messages: unread.length, funnel: await one(db, a.funnel_id) })
+    // Only what the agent needs: the question's id, how many messages wait, its next run when it sleeps.
+    // It answered with the whole funnel, ~11K characters each time (a heartbeat every 5 minutes): the
+    // second largest part of a run's context.
+    return text({ ok: true, ...(question_id && { question_id }), new_messages: unread.length, ...(state === 'sleep' && next_run_at && { next_run_at }) })
   })
 
   s.registerTool('set_launch', {
@@ -540,7 +551,7 @@ function server(db: Db, caller: Caller) {
         bot_id: e.bot_id ?? null, enabled: e.enabled ?? true,
       }))))
     }
-    return text(await one(db, a.funnel_id))
+    return text({ saved: a.agent })  // not the whole funnel: list_funnels with funnel_id shows it
   })
 
   s.registerTool('get_answer', {
@@ -686,7 +697,7 @@ function server(db: Db, caller: Caller) {
     const closed = check(await q.select('id')) as unknown[]
     // Still standing in ask with nothing left to ask: back at work.
     check(await db.from('presence').update({ state: 'work' }).eq('funnel_id', f.id).eq('agent', a.agent).eq('state', 'ask'))
-    return text({ closed: closed.length, funnel: await one(db, a.funnel_id) })
+    return text({ closed: closed.length })
   })
 
   s.registerTool('clear_agent', {
@@ -699,7 +710,7 @@ function server(db: Db, caller: Caller) {
     check(await endRun(db, f.id, agent))
     await endLaunches(caller.admin, f.id, agent)
     check(await db.from('presence').delete().eq('funnel_id', f.id).eq('agent', agent))
-    return text(await one(db, funnel_id))
+    return text({ left: agent })
   })
 
   s.registerTool('create_wake_key', {

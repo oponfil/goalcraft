@@ -102,10 +102,15 @@ export function prompt(role: Row, funnel: Row, presence: Row | null, ex: Row, re
   const scheduled = role.schedule && role.schedule_on
   const lines = [
     `Goalcraft starts you for ${why}. You are the role "${role.agent}"${name} of the funnel "${funnel.title}" (funnel_id ${funnel.key}) in Goalcraft, zone ${zone}.`,
+    ...(ex.app === 'claude' ? [
+      // A tool loaded mid-run changes the tool list, and the whole conversation's cache is written again
+      // (on 28-30.11.2026 ~19% of what the roles' runs cost): load them all at once, while it is short.
+      'Load tools at most twice, each time with ONE ToolSearch call listing everything (select: with a comma-separated list): before step 1, the Goalcraft tools you use every run (set_agent_state, get_messages, get_answer, reply, send_message, report_counts, add_result, set_tasks, close_question) and Basic Memory\'s (bm_read, bm_edit, bm_search, bm_write); right after step 3, every other tool your instructions need (the browser, Sheets, Gmail…). Each later load writes the whole conversation\'s cache again, the costliest part of a run: don\'t load one by one as you go.',
+    ] : []),
     `1. First of all call set_agent_state(work) with funnel_id "${funnel.key}", agent "${role.agent}", zone ${zone}, provider "${PROVIDER[ex.app]}"; again every 5 minutes while you work.`,
-    funnel.guide_url ? `2. Read the funnel's guide (the part common to all its roles): ${noteLink(funnel.guide_url)}` : '2. The funnel has no guide yet: list_funnels shows it.',
+    funnel.guide_url ? `2. Read the funnel's guide (the part common to all its roles): ${noteLink(funnel.guide_url)}` : `2. The funnel has no guide yet: list_funnels with funnel_id "${funnel.key}" shows it.`,
     role.guide_url ? `3. Read your own instructions and follow them for this run: ${noteLink(role.guide_url)}` : '3. You have no instructions of your own yet: work as the funnel\'s guide says for your zone.',
-    '4. Call get_messages and take the answers to your questions (get_answer); reply to each in one short line.',
+    `4. Call get_messages and take the answers to your questions (get_answer); reply to each in one short line. When you need the funnel's state, call list_funnels with funnel_id "${funnel.key}" (not every funnel).`,
     `5. At the end write what this run did into the "last run" block of your instructions, then set_agent_state(sleep) with summary, what this run did in one short line${scheduled ? ' (no next_run_at: Goalcraft starts you on the role\'s schedule)' : ' with next_run_at, when you should run next'}.`,
     ...(pace !== 1 ? [`The person's agents run at pace ${paceLabel(pace)} now (one setting for all of them, apart from each role's schedule: set_pace, see list_funnels): ${scheduled ? `your schedule "${role.schedule}" runs ${pace < 1 ? `only every ${Math.round(1 / pace)}th of its times` : `${pace} times as often`}` : `the next_run_at you name is ${pace < 1 ? `${Math.round(1 / pace)} times further` : `${pace} times nearer`}`}.`] : []),
     'If something you need doesn\'t work (a tool or connector such as Basic Memory, a browser or a sheet is missing or fails, a note or page won\'t open, access is denied), don\'t retry it again and again, guess or go on without it: stop at once and ask the person with set_agent_state(ask, question): what failed, its error, and what exactly they should connect or fix, where. Then wait for the answer as usual.',
