@@ -569,18 +569,27 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 #pop details.limits .bar i.fc { position: absolute; top: 0; opacity: 0.35; }
 #pop details.limits .fc-icon { display: inline-flex; cursor: help; }
 #pop details.limits details.limits-plan { margin-top: 10px; }
-/* The pace over the limits: a slider ×1/8 to ×8, the forecast below plays at it while it moves. */
+/* The pace over the limits: a slider ×1/8 to ×8 on the limits' own bar (square, the bars' brown), its
+   thumb the gold of the board's switches; a mark under each stop (the thumb's middle), the one set bold.
+   The forecast below plays at it while it moves; letting it go sets it. */
 #pop details.limits .pace { margin: 10px 0 4px; }
-#pop details.limits .pace-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#pop details.limits .pace-top { display: flex; align-items: center; gap: 8px; }
 #pop details.limits .pace-top > span:first-child { cursor: help; }
 #pop details.limits .pace-val { min-width: 0; text-align: left; }
-#pop details.limits .pace-act { display: inline-flex; gap: 6px; margin-left: auto; }
-#pop details.limits .pace-act[hidden] { display: none; }
-#pop details.limits .pace-act button { font: inherit; font-size: 12px; padding: 2px 8px; background: none; border: 2px solid var(--border); color: var(--text); cursor: pointer; }
-#pop details.limits .pace-act .pace-set { border-color: #F2C14E; color: #F2C14E; }
-#pop details.limits .pace-act button:disabled { opacity: 0.45; cursor: wait; }
-#pop details.limits .pace input[type=range] { width: 100%; margin: 8px 0 2px; accent-color: #F2C14E; cursor: pointer; }
-#pop details.limits .pace-marks { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+#pop details.limits .pace-range { margin: 8px 0 0; }
+#pop details.limits .pace input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 18px; margin: 0; padding: 0; background: none; cursor: pointer; }
+#pop details.limits .pace input[type=range]:disabled { cursor: wait; opacity: 0.6; }
+#pop details.limits .pace input[type=range]::-webkit-slider-runnable-track { height: 10px; background: #3A322B; border: 0; }
+#pop details.limits .pace input[type=range]::-moz-range-track { height: 10px; background: #3A322B; border: 0; }
+#pop details.limits .pace input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 14px; height: 18px; margin-top: -4px; background: #F2C14E; border: 2px solid #1B1714; border-radius: 0; }
+#pop details.limits .pace input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 14px; height: 18px; background: #F2C14E; border: 2px solid #1B1714; border-radius: 0; }
+#pop details.limits .pace input[type=range]:focus { outline: none; }
+#pop details.limits .pace input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--text); outline-offset: 1px; }
+#pop details.limits .pace input[type=range]:focus-visible::-moz-range-thumb { outline: 2px solid var(--text); outline-offset: 1px; }
+#pop details.limits .pace-marks { position: relative; height: 16px; margin-top: 4px; color: var(--muted); font-size: 11px; }
+#pop details.limits .pace-marks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+#pop details.limits .pace-marks span:first-child { transform: translateX(-7px); }   /* the ends stay inside */
+#pop details.limits .pace-marks span:last-child { transform: translateX(calc(-100% + 7px)); }
 #pop details.limits .pace-marks .now { color: var(--text); font-weight: 600; }
 #pop details.limits .pace-note { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
 #pop details.limits .pace-note span[data-tip] { cursor: help; }

@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=ac206050';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=ac206050';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=ac206050';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=ac206050';
-import { runsIn, runStart } from './runs.js?v=ac206050';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=ec2d9ebd';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=ec2d9ebd';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=ec2d9ebd';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=ec2d9ebd';
+import { runsIn, runStart } from './runs.js?v=ec2d9ebd';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -740,9 +740,9 @@ export function mountDashboard(funnels, opts = {}) {
     return { render, fits };
   }
   // The pace (one setting for all the agents, apart from their schedules): a slider over the limits,
-  // ×1/8 to ×8. Moving it plays the forecast at that pace at once; the person sets it with the button
-  // (it changes every funnel's runs). Under it, the fastest pace every quota fits at, and who set the
-  // pace now, when and why (the last changes on hover).
+  // ×1/8 to ×8, each mark under its stop. Moving it plays the forecast at that pace at once; letting it
+  // go sets it (it changes every funnel's runs). Under it, the fastest pace every quota fits at, and who
+  // set the pace now, when and why (the last changes on hover).
   const paceFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const paceWho = c => {
     if (!c.agent) return t('pace.byYou');
@@ -753,35 +753,32 @@ export function mountDashboard(funnels, opts = {}) {
   function paceBlock(calc) {
     const st = opts.pace?.();
     if (!st) return '';
-    const now = st.now, view = PACES.includes(spendState.paceView) ? spendState.paceView : now, fit = calc.fits();
+    const now = st.now, fit = calc.fits();
     const last = st.changes[0];
-    const marks = PACES.map(p => `<span class="${p === now ? 'now' : ''}">${esc(paceLabel(p))}</span>`).join('');
+    // A mark at its stop: the thumb's middle (the track less its width, 14px, over the six steps).
+    const marks = PACES.map((p, i) => `<span class="${p === now ? 'now' : ''}" style="left:calc(7px + (100% - 14px) * ${i / 6})">${esc(paceLabel(p))}</span>`).join('');
     return `<div class="pace" data-now="${now}">
-      <div class="pace-top"><span data-tip="${esc(t('pace.tip'))}">${esc(t('pace.title'))}</span><b class="pace-val">${esc(paceLabel(view))}</b>
-        <span class="pace-act"${view === now ? ' hidden' : ''}><button type="button" class="pace-set">${esc(t('pace.set', paceLabel(view)))}</button><button type="button" class="pace-back">${esc(t('pace.back'))}</button></span></div>
-      <input type="range" min="-3" max="3" step="1" value="${Math.log2(view)}" aria-label="${esc(t('pace.title'))}">
-      <div class="pace-marks">${marks}</div>
+      <div class="pace-top"><span data-tip="${esc(t('pace.tip'))}">${esc(t('pace.title'))}</span><b class="pace-val">${esc(paceLabel(now))}</b></div>
+      <div class="pace-range"><input type="range" min="-3" max="3" step="1" value="${Math.log2(now)}" aria-label="${esc(t('pace.title'))}">
+      <div class="pace-marks">${marks}</div></div>
       <p class="pace-note">${esc(fit == null ? t('pace.fitsNone') : t('pace.fits', paceLabel(fit)))}${last ? `<span data-tip="${esc(st.changes.slice(0, 5).map(paceChange).join('\n'))}"> · ${esc(t('pace.lastSet', paceFmt.format(new Date(last.at)), paceWho(last)))}${last.reason ? `: ${esc(last.reason)}` : ''}</span>` : ''}</p>
     </div>`;
   }
   function limitsBlock(spent = []) {
     const calc = limitsCalc(spent);
     if (!calc) return '';
-    const now = opts.pace?.()?.now ?? 1, view = PACES.includes(spendState.paceView) ? spendState.paceView : now;
-    return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary>${paceBlock(calc)}<div class="limits-body">${calc.render(view)}</div></details>`;
+    const now = opts.pace?.()?.now ?? 1;
+    return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary>${paceBlock(calc)}<div class="limits-body">${calc.render(now)}</div></details>`;
   }
-  // Its slider and buttons: moving it plays the forecast at that pace (the bars and the plan by role,
-  // the slider itself stays); the button sets it, and the card is drawn again (redraw).
+  // Its slider: moving it plays the forecast at that pace (the bars and the plan by role, the slider
+  // itself stays); letting it go sets it, and the card is drawn again (redraw). Unsaved, it goes back.
   function bindPace(body, spent, redraw) {
     const box = body.querySelector('.pace'), range = box?.querySelector('input[type=range]');
     if (!box || !range) return;
     let calc = null;
     const show = p => {
-      spendState.paceView = p;
-      const now = Number(box.dataset.now);
       box.querySelector('.pace-val').textContent = paceLabel(p);
-      box.querySelector('.pace-act').hidden = p === now;
-      box.querySelector('.pace-set').textContent = t('pace.set', paceLabel(p));
+      box.querySelectorAll('.pace-marks span').forEach((m, i) => m.classList.toggle('now', PACES[i] === p));
       calc ??= limitsCalc(spent);
       const target = body.querySelector('.limits-body');
       if (calc && target) {
@@ -791,13 +788,13 @@ export function mountDashboard(funnels, opts = {}) {
       }
     };
     range.addEventListener('input', () => show(2 ** Number(range.value)));
-    box.querySelector('.pace-back').addEventListener('click', e => { e.stopPropagation(); range.value = Math.log2(Number(box.dataset.now)); show(Number(box.dataset.now)); spendState.paceView = null; });
-    box.querySelector('.pace-set').addEventListener('click', async e => {
-      e.stopPropagation();
-      const p = 2 ** Number(range.value), btn = e.currentTarget;
-      btn.disabled = true;
-      try { await opts.onPace?.(p); spendState.paceView = null; redraw(); }
-      catch { btn.disabled = false; }
+    range.addEventListener('click', e => e.stopPropagation());
+    range.addEventListener('change', async () => {
+      const p = 2 ** Number(range.value), was = Number(box.dataset.now);
+      if (p === was) return;
+      range.disabled = true;
+      try { await opts.onPace?.(p); redraw(); }
+      catch { range.value = Math.log2(was); show(was); range.disabled = false; }
     });
   }
   // The wake scripts, one per computer, under the spending: only runs on a computer whose script runs

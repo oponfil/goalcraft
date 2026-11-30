@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=ac206050';
-import vi from './lang/vi.js?v=ac206050';
-import ja from './lang/ja.js?v=ac206050';
-import pt from './lang/pt.js?v=ac206050';
-import tr from './lang/tr.js?v=ac206050';
-import ko from './lang/ko.js?v=ac206050';
+import es from './lang/es.js?v=ec2d9ebd';
+import vi from './lang/vi.js?v=ec2d9ebd';
+import ja from './lang/ja.js?v=ec2d9ebd';
+import pt from './lang/pt.js?v=ec2d9ebd';
+import tr from './lang/tr.js?v=ec2d9ebd';
+import ko from './lang/ko.js?v=ec2d9ebd';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -389,10 +389,8 @@ const STRINGS = {
   // The pace: one setting for all the agents, apart from their schedules (Limits).
   'pace.title': L('Pace', 'Темп'),
   'pace.tip': L(
-    'One setting for all your agents that Goalcraft starts, apart from each role\'s schedule. Slower: every 2nd, 4th, 8th time of a schedule. Faster: a schedule\'s steps split in 2, 4, 8 (not over a night or a weekend). Without a schedule, the time the agent names for its next run comes that many times later or sooner. Move it to see the limits at that pace; your agents may set it too, with a reason.',
-    'Одна настройка для всех агентов, которых запускает Goalcraft, отдельно от расписания каждой роли. Медленнее — каждое 2-е, 4-е, 8-е время расписания. Быстрее — шаг расписания делится на 2, 4, 8 (кроме ночи и выходных). Без расписания время, которое агент назвал для следующего запуска, наступает во столько же раз позже или раньше. Подвигайте, чтобы увидеть лимиты при этом темпе; агенты тоже могут его менять, с причиной.'),
-  'pace.set': L(p => `Set ${p}`, p => `Поставить ${p}`),
-  'pace.back': L('Back', 'Вернуть'),
+    'One setting for all your agents that Goalcraft starts, apart from each role\'s schedule. Slower: every 2nd, 4th, 8th time of a schedule. Faster: a schedule\'s steps split in 2, 4, 8 (not over a night or a weekend). Without a schedule, the time the agent names for its next run comes that many times later or sooner. Move it and the limits below play at that pace; let go and it is set. Your agents may set it too, with a reason.',
+    'Одна настройка для всех агентов, которых запускает Goalcraft, отдельно от расписания каждой роли. Медленнее — каждое 2-е, 4-е, 8-е время расписания. Быстрее — шаг расписания делится на 2, 4, 8 (кроме ночи и выходных). Без расписания время, которое агент назвал для следующего запуска, наступает во столько же раз позже или раньше. Двигаете — лимиты ниже сразу считаются при этом темпе, отпустили — он поставлен. Агенты тоже могут его менять, с причиной.'),
   'pace.fits': L(p => `Every quota fits up to ${p}`, p => `Все квоты укладываются до ${p}`),
   'pace.fitsNone': L('Some quota runs short even at ×1/8', 'Какая-то квота кончается даже при ×1/8'),
   'pace.lastSet': L((at, who) => `set ${at}, ${who}`, (at, who) => `поставлен ${at}, ${who}`),
