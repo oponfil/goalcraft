@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=ec2d9ebd';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=ec2d9ebd';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=ec2d9ebd';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=ec2d9ebd';
-import { runsIn, runStart } from './runs.js?v=ec2d9ebd';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=1d0d1d00';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=1d0d1d00';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=1d0d1d00';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=1d0d1d00';
+import { runsIn, runStart } from './runs.js?v=1d0d1d00';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -104,9 +104,12 @@ const KIMI_LOGO = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="
 // Google Antigravity's arch (LobeHub icons, MIT), in Google's colours: its quota for Claude and GPT models.
 const ANTIGRAVITY_LOGO = BRAND('M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z', 'url(#antigravity-grad)',
   '<defs><linearGradient id="antigravity-grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#00B95C"/><stop offset=".35" stop-color="#FBBC04"/><stop offset=".65" stop-color="#FC413D"/><stop offset="1" stop-color="#3186FF"/></linearGradient></defs>');
-const LIMIT_LOGOS = { claude: CLAUDE_LOGO, codex: OPENAI_LOGO, 'antigravity:gemini': GEMINI_LOGO, 'antigravity:claude-gpt': ANTIGRAVITY_LOGO, grok: GROK_LOGO, kimi: KIMI_LOGO };
+const LIMIT_LOGOS = { claude: CLAUDE_LOGO, codex: OPENAI_LOGO, 'antigravity:gemini': ANTIGRAVITY_LOGO, 'antigravity:claude-gpt': ANTIGRAVITY_LOGO, grok: GROK_LOGO, kimi: KIMI_LOGO };
 // The plans' limits by their key (live.js limitKey): Claude's, Codex's, Antigravity's quotas.
-const LIMIT_NAMES = { claude: 'Claude', codex: 'Codex', 'antigravity:gemini': 'Gemini', 'antigravity:claude-gpt': 'Claude/GPT', grok: 'Grok Bot', kimi: 'Kimi' };
+// Antigravity has a quota for its Gemini models and one for Claude and GPT: an executor's is its model's
+// (none named: Antigravity's default, a Gemini one), as the orchestrator counts it.
+const AG_CLAUDE = /claude|gpt/i;
+const LIMIT_NAMES = { claude: 'Claude', codex: 'Codex', 'antigravity:gemini': 'Antigravity Gemini', 'antigravity:claude-gpt': 'Antigravity Claude', grok: 'Grok Bot', kimi: 'Kimi' };
 const TASKS_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4V2.5h6V4"/><path d="M8.5 10h7M8.5 14h7M8.5 18h4"/></svg>';
 
 // A Claude run Goalcraft started from the command line opens in the Claude app by its resume link, which
@@ -585,7 +588,8 @@ export function mountDashboard(funnels, opts = {}) {
       const y = roles.get(k)?.q.get(quota), z = typical.get(quota);
       return y?.n ? y.pct / runsOn(k, quota, y) : z?.runs ? z.pct / z.runs : 0;
     };
-    const quotaKey = ex => (ex.app === 'antigravity' ? `antigravity:${/^(gemini|orchestrator)/i.test(ex.model || '') ? 'gemini' : 'claude-gpt'}` : ex.app);
+    // An Antigravity executor's quota by its model, as the orchestrator's: Claude or GPT, else Gemini (its default too).
+    const quotaKey = ex => (ex.app === 'antigravity' ? `antigravity:${AG_CLAUDE.test(ex.model || '') ? 'claude-gpt' : 'gemini'}` : ex.app);
     // Each limit as it goes, at a pace: used now, its next reset; at it, where it got to and when it passed
     // 100%. The roles' runs at the pace: their schedules' times at it (src/cron.js, pacedTimes); without
     // a schedule, its runs at last week's rate times it (its agent's next run comes that much sooner or
@@ -698,22 +702,13 @@ export function mountDashboard(funnels, opts = {}) {
       under: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" d="M8 13.5V3M3.5 7.5L8 3l4.5 4.5"/></svg>',
     };
     const fcIcon = (f, tip) => f ? `<span class="fc-icon" style="color:${FC_COLOR[f.level]}" data-tip="${esc(tip)}">${FC_ICONS[f.level]}</span>` : '<span></span>';
-    const row = (logo, name, l, bar, f, tip) => `<li><span class="who">${logo}${esc(name)}</span>${fcIcon(f, tip)}
+    // Antigravity's two lines: "Antigravity" before the quota's name, dropped on a narrow screen (its logo says it).
+    const nameHtml = name => { const m = /^(Antigravity )(.+)$/.exec(name); return m ? `<span class="ag-pre">${m[1]}</span>${esc(m[2])}` : esc(name); };
+    const row = (logo, name, l, bar, f, tip) => `<li><span class="who" title="${esc(name)}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
         ${bar}<b>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span></li>`;
     const sorted = list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-    // Antigravity's quotas (Gemini, Claude/GPT) share one line: its bar split into one
-    // part each, every part's own percent and reset on hover; the line's percent is the most used one's.
-    const ag = sorted.filter(l => l.key.startsWith('antigravity:'));
-    const agRow = () => {
-      const top = ag.reduce((m, l) => used(l) > used(m) ? l : m);
-      const fcs = ag.map(forecast);
-      const parts = ag.map((l, i) => `<span data-tip="${esc([`${LIMIT_NAMES[l.key] ?? l.key}: ${fmtPercent(used(l))}${when(l) ? ', ' + when(l) : ''}`, fcTip(fcs[i]), costTip(l)].filter(Boolean).join('\n'))}"><i style="width:${used(l)}%;background:${color(used(l))}"></i>${fcBar(l, fcs[i])}</span>`).join('');
-      // Its mark: short if one quota runs short, all right if one is, else room to spare.
-      const known = fcs.filter(Boolean), f = known.find(x => x.level === 'over') ?? known.find(x => x.level === 'ok') ?? known[0];
-      return row(ANTIGRAVITY_LOGO, 'Antigravity', top, `<span class="bar split">${parts}</span>`, f, ag.map((l, i) => fcs[i] && `${LIMIT_NAMES[l.key] ?? l.key}: ${fcTip(fcs[i])}`).filter(Boolean).join('\n'));
-    };
+    // Antigravity's two quotas (Gemini; Claude and GPT) are a line each, as two plans.
     const rows = sorted.map(l => {
-      if (l.key.startsWith('antigravity:')) return l === ag[0] ? agRow() : '';
       const f = forecast(l), tip = [fcTip(f), costTip(l)].filter(Boolean).join('\n');
       return row(LIMIT_LOGOS[l.key] ?? '', LIMIT_NAMES[l.key] ?? l.key, l, `<span class="bar"${tip ? ` data-tip="${esc(tip)}"` : ''}><i style="width:${used(l)}%;background:${color(used(l))}"></i>${fcBar(l, f)}</span>`, f, fcTip(f));
     }).join('');
@@ -1342,6 +1337,13 @@ export function mountDashboard(funnels, opts = {}) {
   const APP_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', grok: 'Grok Bot' };
   const APP_LOGOS = { claude: CLAUDE_LOGO, codex: OPENAI_LOGO, antigravity: ANTIGRAVITY_LOGO, grok: GROK_LOGO };
   const APPS = ['claude', 'codex', 'antigravity', 'grok'];
+  // The executors' places in Launch: an app each, Antigravity two, one a quota (its Gemini models, its
+  // Claude and GPT ones), so a role can run on both and Evenly uses both. An executor's place is its
+  // app's, an Antigravity one's by its model; its app is the place's.
+  const SLOTS = ['claude', 'codex', 'antigravity', 'antigravity-claude', 'grok'];
+  const SLOT_NAMES = { antigravity: 'Antigravity Gemini', 'antigravity-claude': 'Antigravity Claude' };
+  const slotOf = e => (e.app === 'antigravity' && AG_CLAUDE.test(e.model || '') ? 'antigravity-claude' : e.app);
+  const appOfSlot = x => (x === 'antigravity-claude' ? 'antigravity' : x);
   const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
   const NOTE_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M6 2h9l5 5v15H6V2zm8 1.5V8h4.5L14 3.5zM8 11h10v1.5H8V11zm0 3.5h10V16H8v-1.5zm0 3.5h7v1.5H8V18z"/></svg>';
   // The schedule as the person writes it: times of day with the same minutes ("9:00, 18:00") or a cron.
@@ -1463,26 +1465,32 @@ export function mountDashboard(funnels, opts = {}) {
     return `<select class="ex-effort ag-effort" data-tip="${esc(t('launch.effort'))}"${levels.length ? '' : ' disabled'}>${levels.length
       ? levels.map(x => `<option${x === pick ? ' selected' : ''}>${x}</option>`).join('') : '<option value="">—</option>'}</select>`;
   };
-  const agModelsOf = (apps, model) => [...new Set([...(apps.antigravity?.models ?? []), ...(model ? [model] : [])])];
-  const agModelHtml = (e, models) => {
-    const [base, level] = agParts(e.model), bases = [...new Set(models.map(m => agParts(m)[0]))];
-    return `<select class="ex-model ag-model" data-tip="${esc(t('launch.agModelTip'))}"><option value="">${esc(t('launch.agDefault'))}</option>${bases.map(b => `<option value="${esc(b)}"${b === base ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>`
+  // Antigravity's models of a place: its Claude and GPT ones, or the others (Gemini, its orchestrators).
+  const agModelsOf = (apps, model, slot = 'antigravity') => [...new Set([...(apps.antigravity?.models ?? []), ...(model ? [model] : [])])]
+    .filter(m => AG_CLAUDE.test(m) === (slot === 'antigravity-claude'));
+  // Antigravity Gemini may leave the model to Antigravity (its default, a Gemini one); Antigravity
+  // Claude names one, its first if none is set yet (else its runs would go to the Gemini quota).
+  const agModelHtml = (e, models, slot) => {
+    const claude = slot === 'antigravity-claude', bases = [...new Set(models.map(m => agParts(m)[0]))];
+    const [base0, level] = agParts(e.model), base = claude && !base0 ? bases[0] ?? '' : base0;
+    return `<select class="ex-model ag-model" data-tip="${esc(t('launch.agModelTip'))}">${claude ? '' : `<option value="">${esc(t('launch.agDefault'))}</option>`}${bases.map(b => `<option value="${esc(b)}"${b === base ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>`
       + agEffortHtml(models, base, level);
   };
   const exRow = (e, apps) => {
-    const grok = e.app === 'grok', models = [...new Set([...(apps[e.app]?.models ?? []), ...(e.model ? [e.model] : [])])];
+    const slot = slotOf(e), name = SLOT_NAMES[slot] ?? APP_NAMES[e.app] ?? e.app;
+    const grok = e.app === 'grok', models = e.app === 'antigravity' ? agModelsOf(apps, e.model, slot) : [...new Set([...(apps[e.app]?.models ?? []), ...(e.model ? [e.model] : [])])];
     // Grok Bot: its bot by name (as the computers read them); one not among them by its id.
     const bots = apps.grok?.bots ?? [], botOpts = [...bots, ...(e.bot_id && !bots.some(b => b.id === e.bot_id) ? [{ id: e.bot_id, name: e.bot_id }] : [])];
     const model = grok ? (botOpts.length
       ? `<select class="ex-bot" data-tip="${esc(t('launch.inBot'))}"><option value="" disabled hidden${e.bot_id ? '' : ' selected'}>${esc(t('launch.pickBot'))}</option>${botOpts.map(b => `<option value="${esc(b.id)}"${b.id === e.bot_id ? ' selected' : ''}>${esc(b.name || b.id)}</option>`).join('')}</select>`
       : `<input class="ex-bot" value="${esc(e.bot_id || '')}" placeholder="${esc(t('launch.bot'))}" maxlength="128" data-tip="${esc(t('launch.inBot'))}">`)
-      : e.app === 'antigravity' ? agModelHtml(e, models)
+      : e.app === 'antigravity' ? agModelHtml(e, models, slot)
       : `<select class="ex-model" data-tip="${esc(t('launch.modelTip'))}"><option value="">${esc(t('launch.anyModel'))}</option>${models.map(m => `<option value="${esc(m)}"${m === e.model ? ' selected' : ''}>${esc(modelName(m))}</option>`).join('')}</select>`
         + `<select class="ex-effort" data-tip="${esc(t('launch.effort'))}"><option value="">${esc(t('launch.anyModel'))}</option>${EFFORTS.map(x => `<option${x === e.effort ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
-    if (e.missing) return `<div class="ex-row missing" data-app="${esc(e.app)}" data-tip="${esc(t('launch.notInstalled', APP_NAMES[e.app] ?? e.app, e.missing))}">
-      <div class="ex-top">${APP_LOGOS[e.app] ?? ''}<b class="ex-app">${esc(APP_NAMES[e.app] ?? e.app)}</b></div></div>`;
-    return `<div class="ex-row" data-app="${esc(e.app)}">
-      <div class="ex-top"><span class="ex-grip" draggable="true" data-tip="${esc(t('launch.drag'))}">⋮⋮</span>${APP_LOGOS[e.app] ?? ''}<b class="ex-app">${esc(APP_NAMES[e.app] ?? e.app)}</b><input type="checkbox" class="switch ex-on"${e.enabled === false ? '' : ' checked'}></div>
+    if (e.missing) return `<div class="ex-row missing" data-app="${esc(e.app)}" data-slot="${esc(slot)}" data-tip="${esc(t('launch.notInstalled', APP_NAMES[e.app] ?? e.app, e.missing))}">
+      <div class="ex-top">${APP_LOGOS[e.app] ?? ''}<b class="ex-app">${esc(name)}</b></div></div>`;
+    return `<div class="ex-row" data-app="${esc(e.app)}" data-slot="${esc(slot)}">
+      <div class="ex-top"><span class="ex-grip" draggable="true" data-tip="${esc(t('launch.drag'))}">⋮⋮</span>${APP_LOGOS[e.app] ?? ''}<b class="ex-app">${esc(name)}</b><input type="checkbox" class="switch ex-on"${e.enabled === false ? '' : ' checked'}></div>
       <div class="ex-fields">${model}</div>
       ${grok || e.app === 'antigravity' ? '' : `<div class="ex-checks">
       <label data-tip="${esc(t('launch.newChatTip'))}"><input type="checkbox" class="ex-new"${e.new_chat === false ? '' : ' checked'}>${esc(t('launch.newChat'))}</label>
@@ -1490,19 +1498,22 @@ export function mountDashboard(funnels, opts = {}) {
   // Grok Bot and Antigravity have no ticks: Goalcraft can't choose for them (their model's hint says so).
   };
   // The executors shown for a computer: the role's own, in their order, that this computer has, then the
-  // other apps it has, off. The role's executors of apps it doesn't have are kept as they are.
+  // other places it has, off (Antigravity Claude with its first Claude model). The role's executors of
+  // apps it doesn't have are kept as they are.
   const shownExecutors = (l, pc) => {
-    const has = pc ? new Set(pc.apps) : new Set(APPS);
-    return [...l.executors.filter(e => has.has(e.app)), ...APPS.filter(x => has.has(x) && !l.executors.some(e => e.app === x))
-      .map(app => ({ app, enabled: false, effort: app === 'antigravity' || app === 'grok' ? null : 'medium' })),
-      // Every app Goalcraft can start is listed: one this computer lacks greyed, with nothing to set.
-      ...APPS.filter(x => !has.has(x)).map(app => ({ app, missing: pc.name }))];
+    const has = pc ? new Set(pc.apps) : new Set(APPS), ok = x => has.has(appOfSlot(x));
+    const apps = opts.launchApps?.() ?? {};
+    const fresh = x => ({ app: appOfSlot(x), enabled: false, effort: x === 'claude' || x === 'codex' ? 'medium' : null,
+      model: x === 'antigravity-claude' ? agModelsOf(apps, null, x).find(m => /\(medium\)/i.test(m)) ?? agModelsOf(apps, null, x)[0] ?? 'Claude' : null });
+    return [...l.executors.filter(e => has.has(e.app)), ...SLOTS.filter(x => ok(x) && !l.executors.some(e => slotOf(e) === x)).map(fresh),
+      // Every place Goalcraft can start is listed: one this computer lacks greyed, with nothing to set.
+      ...SLOTS.filter(x => !ok(x)).map(x => ({ ...fresh(x), missing: pc.name }))];
   };
   // The role's executors with the ones shown as the person set them: those shown take, in the order shown,
-  // the places the shown apps had; the others keep theirs.
+  // the places the shown ones had; the others keep theirs.
   const merged = (all, shown) => {
-    const apps = new Set(shown.map(x => x.app)), next = [...shown];
-    const out = all.map(x => (apps.has(x.app) ? next.shift() : x));
+    const slots = new Set(shown.map(slotOf)), next = [...shown];
+    const out = all.map(x => (slots.has(slotOf(x)) ? next.shift() : x));
     return [...out, ...next];
   };
   // How the executors take turns, under them: its name says the mode it is in (In order, or Evenly by
@@ -1584,7 +1595,8 @@ export function mountDashboard(funnels, opts = {}) {
     list.addEventListener('change', e => {
       if (!e.target.matches('.ag-model')) return;
       const effort = e.target.closest('.ex-row').querySelector('.ag-effort');
-      effort.outerHTML = agEffortHtml(agModelsOf(apps, l.executors.find(x => x.app === 'antigravity')?.model), e.target.value, effort.value);
+      const slot = e.target.closest('.ex-row').dataset.slot;
+      effort.outerHTML = agEffortHtml(agModelsOf(apps, l.executors.find(x => slotOf(x) === slot)?.model, slot), e.target.value, effort.value);
     });
     // A switch says on hover what clicking it does: Turn on, or Turn off; at once after a click too.
     const switchTip = el => {
@@ -1613,7 +1625,7 @@ export function mountDashboard(funnels, opts = {}) {
       if (!dragged) return;
       dragged.classList.add('dragging');
       e.dataTransfer.effectAllowed = 'move';
-      try { e.dataTransfer.setData('text/plain', dragged.dataset.app); e.dataTransfer.setDragImage(dragged, 12, 12); } catch {}
+      try { e.dataTransfer.setData('text/plain', dragged.dataset.slot); e.dataTransfer.setDragImage(dragged, 12, 12); } catch {}
     });
     list.addEventListener('dragover', e => {
       if (!dragged) return;
@@ -1650,9 +1662,9 @@ export function mountDashboard(funnels, opts = {}) {
       }
       if (schedule && cronMinGap(schedule) < MIN_GAP) return say(t('launch.tooOften', MIN_GAP));
       // Those of apps the main computer doesn't have stay as they are, in their places.
-      // Each app once (once per computer it names), as the database keeps them.
+      // Each place once (once per computer it names), as the database keeps them: an app, Antigravity a quota.
       const executors = merged(l.executors, [...list.querySelectorAll('.ex-row:not(.missing)')].map(read))
-        .filter((x, i, all) => all.findIndex(y => y.app === x.app && (y.computer || null) === (x.computer || null)) === i);
+        .filter((x, i, all) => all.findIndex(y => slotOf(y) === slotOf(x) && (y.computer || null) === (x.computer || null)) === i);
       if (!executors.some(x => x.enabled)) return say(t('launch.noExecutors'));
       const grokOff = executors.find(x => x.app === 'grok' && x.enabled && !x.bot_id);
       if (grokOff) return say(t('launch.botNeeded'));

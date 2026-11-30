@@ -1,9 +1,9 @@
 // Paying for Pro: the site asks supabase/functions/billing for a Polar link and goes there, either
 // to pay (checkout) or to manage or cancel the subscription (portal). account() reads the person's
 // plan as the limits see it.
-import { supabase, siteUrl, promoCode } from './auth.js?v=ec2d9ebd';
-import { t } from './i18n.js?v=ec2d9ebd';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=ec2d9ebd';
+import { supabase, siteUrl, promoCode } from './auth.js?v=1d0d1d00';
+import { t } from './i18n.js?v=1d0d1d00';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=1d0d1d00';
 
 export async function account() {
   const { data } = await supabase.from('accounts').select('plan, pro_until, customer_id, subscription_status').maybeSingle();
