@@ -1,7 +1,7 @@
 // The demo: made-up funnels from src/data.js, with time running fast.
-import { FUNNELS, SUP_RUNS } from './data.js?v=fe6aac00';
-import { mountDashboard } from './dashboard.js?v=fe6aac00';
-import { t } from './i18n.js?v=fe6aac00';
+import { FUNNELS, SUP_RUNS } from './data.js?v=69087cdb';
+import { mountDashboard } from './dashboard.js?v=69087cdb';
+import { t } from './i18n.js?v=69087cdb';
 
 // The demo's pace (Limits): set here, it stays for the visit.
 let demoPace = { now: 1, changes: [{ pace: 1, at: Date.now() - 2 * 864e5, agent: null, reason: null }] };

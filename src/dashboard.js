@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=fe6aac00';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=fe6aac00';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=fe6aac00';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=fe6aac00';
-import { runsIn, runStart } from './runs.js?v=fe6aac00';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=69087cdb';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=69087cdb';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=69087cdb';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=69087cdb';
+import { runsIn, runStart } from './runs.js?v=69087cdb';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -691,10 +691,15 @@ export function mountDashboard(funnels, opts = {}) {
     // Where a quota ends at its reset, at a pace.
     const at = (sim, l) => { const q = sim.get(l.key); return q ? q.at ?? q.used : null; };
     // The fastest pace at which every quota stays at most at 95% (null: none, even at ×1/16).
+    // And, when none does, the quotas that go over even at the slowest (with what is used of them now).
     const fits = () => {
-      let best = null;
-      for (const p of PACES) { const { sim } = simulate(p); if (list.every(l => !(at(sim, l) > 95))) best = p; }
-      return best;
+      let best = null, short = [];
+      for (const p of PACES) {
+        const { sim } = simulate(p), over = list.filter(l => at(sim, l) > 95);
+        if (!over.length) best = p;
+        if (p === PACES[0]) short = over;
+      }
+      return { best, short: best == null ? short.map(l => t('pace.usedNow', LIMIT_NAMES[l.key] ?? l.key, fmtPercent(used(l)))) : [] };
     };
     const render = pace => {
     const { sim, plan, missed } = simulate(pace);
@@ -774,7 +779,7 @@ export function mountDashboard(funnels, opts = {}) {
   const paceWho = c => {
     if (!c.agent) return t('pace.byYou');
     const f = scene.funnels.find(x => x.id === c.funnel_id), a = f && [...(f.workers ?? []), f.supervisor].find(x => x?.agent === c.agent);
-    return [a?.display_name || c.agent, f?.title].filter(Boolean).join(' · ');
+    return t('pace.byAgent', [a?.display_name || c.agent, f?.title].filter(Boolean).join(' · '));
   };
   const paceChange = c => `${paceLabel(c.pace)} · ${paceFmt.format(new Date(c.at))} · ${paceWho(c)}${c.reason ? `: ${c.reason}` : ''}`;
   function paceBlock(calc) {
@@ -788,7 +793,8 @@ export function mountDashboard(funnels, opts = {}) {
       <div class="pace-top"><span data-tip="${esc(t('pace.tip'))}">${esc(t('pace.title'))}</span><b class="pace-val">${esc(paceLabel(now))}</b></div>
       <div class="pace-range"><input type="range" min="-4" max="4" step="1" value="${Math.log2(now)}" aria-label="${esc(t('pace.title'))}">
       <div class="pace-marks">${marks}</div></div>
-      <p class="pace-note">${esc(fit == null ? t('pace.fitsNone') : t('pace.fits', paceLabel(fit)))}${last ? `<span data-tip="${esc(st.changes.slice(0, 5).map(paceChange).join('\n'))}"> · ${esc(t('pace.lastSet', paceFmt.format(new Date(last.at)), paceWho(last)))}${last.reason ? `: ${esc(last.reason)}` : ''}</span>` : ''}</p>
+      ${last ? `<p class="pace-note"><span data-tip="${esc(st.changes.slice(0, 5).map(paceChange).join('\n'))}">${esc(t('pace.lastSet', paceLabel(now), paceWho(last), paceFmt.format(new Date(last.at))))}${last.reason ? `: ${esc(last.reason)}` : ''}</span></p>` : ''}
+      <p class="pace-note">${fit.best != null ? esc(t('pace.fits', paceLabel(fit.best))) : `<span data-tip="${esc(t('pace.fitsNoneTip', paceLabel(PACES[0])))}">${esc(t('pace.fitsNone', fit.short.join(', ')))}</span>`}</p>
     </div>`;
   }
   function limitsBlock(spent = []) {
