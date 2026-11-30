@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=26a14105';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=26a14105';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=26a14105';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=26a14105';
-import { runsIn, runStart } from './runs.js?v=26a14105';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=b2434588';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=b2434588';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=b2434588';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=b2434588';
+import { runsIn, runStart } from './runs.js?v=b2434588';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -781,7 +781,6 @@ export function mountDashboard(funnels, opts = {}) {
     const f = scene.funnels.find(x => x.id === c.funnel_id), a = f && [...(f.workers ?? []), f.supervisor].find(x => x?.agent === c.agent);
     return t('pace.byAgent', [a?.display_name || c.agent, f?.title].filter(Boolean).join(' · '));
   };
-  const paceChange = c => `${paceLabel(c.pace)} · ${paceFmt.format(new Date(c.at))} · ${paceWho(c)}${c.reason ? `: ${c.reason}` : ''}`;
   function paceBlock(calc) {
     const st = opts.pace?.();
     if (!st) return '';
@@ -789,14 +788,12 @@ export function mountDashboard(funnels, opts = {}) {
     const last = st.changes[0];
     // A mark at its stop: the thumb's middle (the track less its width, 14px, over the six steps).
     const marks = PACES.map((p, i) => `<span class="${p === now ? 'now' : ''}" style="left:calc(7px + (100% - 14px) * ${i / 8})">${esc(paceLabel(p))}</span>`).join('');
-    // Only the slider, the pace set bold under it; the rest on hover: the pace now and who set it, when
-    // and why; how fast every quota still fits (or which goes over at any pace, and why); what the pace
-    // is; the changes before.
+    // Only the slider, the pace set bold under it; the rest on hover, three short lines: the pace now and
+    // who set it, when and why; how fast every quota still fits (or which goes over at any pace); what it is.
     const tipText = [
       last ? t('pace.lastSet', paceLabel(now), paceWho(last), paceFmt.format(new Date(last.at))) + (last.reason ? `: ${last.reason}` : '') : t('pace.now', paceLabel(now)),
-      fit.best != null ? t('pace.fits', paceLabel(fit.best)) : `${t('pace.fitsNone', fit.short.join(', '))}. ${t('pace.fitsNoneTip', paceLabel(PACES[0]))}`,
-      '', t('pace.tip'),
-      ...(st.changes.length > 1 ? ['', t('pace.before'), ...st.changes.slice(1, 5).map(paceChange)] : []),
+      fit.best != null ? t('pace.fits', paceLabel(fit.best)) : t('pace.fitsNone', fit.short.join(', ')),
+      t('pace.tip'),
     ].join('\n');
     return `<div class="pace" data-now="${now}">
       <div class="pace-range" data-tip="${esc(tipText)}"><input type="range" min="-4" max="4" step="1" value="${Math.log2(now)}" aria-label="${esc(t('pace.title'))}">
