@@ -132,7 +132,9 @@ The sign-in emails are built in every site language by `python3 tools/email-temp
 
 ## Code
 
-Scripts and stylesheets are loaded with a version in the address (`i18n.js?v=3f2a1c9e`), so a browser that still holds yesterday's files never runs a new page with an old script. Before committing a change to `src/`, a page or the CSS, run `python3 tools/stamp.py`: it sets the version, a hash of all the scripts and styles, in every reference.
+Scripts and stylesheets are loaded with a version in the address (`i18n.js?v=3f2a1c9e`), so a browser that still holds yesterday's files never runs a new page with an old script. Before committing a change to `src/`, a page or the CSS, run `python3 tools/stamp.py`: it sets the version, a hash of all the scripts and styles, in every reference. It also writes the wake script's release for the wake function (`supabase/functions/wake/release.ts`: the version and hash the scripts update themselves to).
+
+The plans' prices (the hint on a limit's percent: "Plan Ultra, $200 a month") aren't read from anywhere: no app gives its price, only its plan's name (see [Token use](wake/README.md#token-use)). They are a table in `src/dashboard.js`, `PLAN_PRICES`, a plan's price a month billed monthly as each provider's pricing page gives it, with the day they were checked, `PLAN_PRICES_CHECKED`. They are checked again with every new wake script (its `VERSION`): on claude.com/pricing, chatgpt.com/pricing, gemini.google/us/subscriptions, cursor.com/pricing (Grok's plans) and kimi.com/membership/pricing (ChatGPT's and Kimi's show their prices only in a browser, ChatGPT's in the visitor's currency). Until the table's date is that of the script's version or later, `tools/stamp.py` prints a line starting with `!!` that says so and where to look. A plan not in the table shows by its name alone.
 
 - `src/i18n.js` — interface languages: detection, the picker's choice, every text in English, Russian, Chinese and Thai; `src/lang/` — Spanish, Vietnamese, Japanese, Portuguese, Turkish and Korean, merged in by key
 - `src/data.js` — demo funnels (with their translations) and the agent list
