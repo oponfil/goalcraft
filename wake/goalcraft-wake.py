@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-11-30.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-11-30.3'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -1177,9 +1177,11 @@ def antigravity_calls(f, facts=False):
 
 
 def gemini_cost(model, u, t=None):
-    """One Antigravity model call at API prices as of its time t, or None for a model with no price."""
+    """One Antigravity model call at API prices as of its time t, or None for a model with no price. Its
+    Claude models ("claude-opus-5-5-medium") at Anthropic's (PRICES): until 2026-11-30.3 they had none, so
+    a run there showed no cost and Antigravity's Claude quota had no rate a $."""
     day = time.strftime('%Y-%m-%d', time.gmtime(t if t is not None else time.time()))
-    table = dict(GEMINI_PRICES)
+    table = {**PRICES, **GEMINI_PRICES}
     for since, changed in GEMINI_PRICES_FROM:
         if day >= since:
             table.update(changed)

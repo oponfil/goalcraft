@@ -37,7 +37,7 @@ The agents themselves don't know what they spend, but their apps log it on your 
 |---|---|---|
 | Claude app, Claude Code | `~/.claude/projects/*/<session>.jsonl` (every session of a scheduled task) | tokens, cost at API prices, ≈ % of the plan's weekly limit (see below) |
 | Codex | `~/.codex/sessions/…/rollout-*.jsonl` | tokens, % of the plan's limit |
-| Google Antigravity (Gemini) | `~/.gemini/antigravity/conversations/*.db`: the conversations that mention the agent's name and its funnel (it calls Goalcraft from there) | tokens, cost at API prices, ≈ % of its Gemini quota (see below) |
+| Google Antigravity (Gemini) | `~/.gemini/antigravity/conversations/*.db`: the conversations that mention the agent's name and its funnel (it calls Goalcraft from there) | tokens, cost at API prices (Google's for its Gemini models, Anthropic's for its Claude ones, from 2026-11-30.3), ≈ % of its model's quota, Gemini or Claude (see below) |
 | Kimi app (Work, Kimi) | `~/Library/Application Support/kimi-desktop/…/kimi-code/home/sessions/*/conv-*/agents/*/wire.jsonl`: the conversations whose own Goalcraft calls name the agent and its funnel | tokens, cost at API prices, ≈ % of the plan's monthly limit (see below) |
 | Grok Bot (Grok) | the Grok Bot servers, signed in as the Grok Bot app is on this computer (Mac or Windows): each bot's share of the plan's weekly limit per day, as the app shows it, and the plan's requests with their tokens, as its usage page lists them; the agent is its bot by the id in its link (`grokbot://app/v1/agent?id=…`) | % of the plan's weekly limit per run, to within 5 minutes; tokens by kind and ≈ cost at xAI's grok-4.7 prices, the run's share of its day's requests (they don't say which bot made them) |
 
