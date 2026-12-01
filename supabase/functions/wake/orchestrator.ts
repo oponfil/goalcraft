@@ -232,8 +232,8 @@ export async function dispatch(admin: any, user: string, key: Row) {
         const { data: again } = await admin.from('role_launches').insert({ funnel_id: l.funnel_id, agent: l.agent, user_id: user, reason: l.reason, due_at: iso(now),
           chat_url: l.chat_url ?? null, chat_computer: l.chat_computer ?? null, skip_executors: skipAfter(l) }).select('*').single()
         if (again) starts.push(again)
-      } else if (l.started_at && (!p || p.state !== 'work' && p.state !== 'ask' || now - Date.parse(p.updated_at) > SILENT)) {
-        await end(l, p && (p.state === 'sleep' || p.state === 'pause') ? 'done' : 'silent')
+      } else if (l.started_at && (!p || now - Date.parse(p.updated_at) > SILENT || p.state !== 'work' && p.state !== 'ask' && saidSince(p, l))) {
+        await end(l, p && (p.state === 'sleep' || p.state === 'pause') && saidSince(p, l) ? 'done' : 'silent')
       }
     }
     const scheduled = role.schedule && role.schedule_on
@@ -399,6 +399,12 @@ export async function claimLaunch(admin: any, user: string, keyId: string, compu
 
 // A start's next try leaves out the executors that didn't start it: the one that just failed and those before it.
 const skipAfter = (l: Row) => [...new Set([...(l.skip_executors ?? []), l.executor_id].filter(Boolean))]
+
+// The role's state was said after its start began: the MCP server marks a start begun (started_at) a
+// moment before it writes the agent's work, and a check in between saw the last run's sleep and ended the
+// start as done as it began (about 100 starts a week, ended within 2 s; an Antigravity conversation lost its
+// id with it). 2 s for the two clocks: the server's started_at, the database's updated_at.
+const saidSince = (p: Row, l: Row) => Date.parse(p.updated_at) >= Date.parse(l.started_at) - 2000
 
 // The conversation a start opened (Antigravity's id, as agentapi printed it): the agent's chat from now
 // on, so what is said to it later goes on there. Its run's and the role's link too, if the agent already
