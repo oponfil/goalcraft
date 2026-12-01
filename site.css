@@ -134,6 +134,11 @@ footer { border-top: 2px solid var(--border); padding: 20px 0 32px; color: var(-
 .profile-menu .email { color: #B8AE9F; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-menu .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
 .profile-menu .row.check { justify-content: flex-start; line-height: 1.35; }
+/* The time zone: its list, and under it where this browser is when that is elsewhere. */
+.profile-menu .row.tz-row { flex-wrap: wrap; }
+.profile-menu .row.tz-row select { max-width: 60%; }
+.profile-menu .tz-note { flex-basis: 100%; text-align: right; font-size: 12px; color: var(--muted, #8C8276); }
+.profile-menu .tz-note:empty { display: none; }
 .profile-menu .row.check input { margin: 0; accent-color: #F2C14E; cursor: pointer; flex: none; }
 .links .profile-menu select.lang { width: 128px; font-size: 14px; padding: 3px 4px; }
 .profile-menu .row.plan-row { cursor: default; flex-direction: column; align-items: flex-start; gap: 4px; }

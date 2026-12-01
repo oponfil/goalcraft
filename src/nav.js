@@ -2,9 +2,9 @@
 // profile button (the Google photo, or a plain silhouette) whose menu holds the rarely used
 // settings: the language, email when an agent asks, and signing out. A signed-in person's language
 // is kept in their account too.
-import { account, openBilling } from './billing.js?v=7f6a624d';
-import { supabase, siteUrl } from './auth.js?v=7f6a624d';
-import { t, lang, chosen, LANGS, SHORT, setLang, onLangSaved, adoptLang, FLOW_UNITS, flowUnit, setFlowUnit, onFlowSaved, TANK_VIEWS, tankView, setTankView, onTanksSaved } from './i18n.js?v=7f6a624d';
+import { account, openBilling } from './billing.js?v=45620380';
+import { supabase, siteUrl } from './auth.js?v=45620380';
+import { t, lang, chosen, LANGS, SHORT, setLang, onLangSaved, adoptLang, FLOW_UNITS, flowUnit, setFlowUnit, onFlowSaved, TANK_VIEWS, tankView, setTankView, onTanksSaved } from './i18n.js?v=45620380';
 
 // The profile button's picture for people without a Google photo.
 const SILHOUETTE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z"/></svg>';
@@ -95,6 +95,39 @@ if (signin && session) {
   tanksPick.addEventListener('change', () => setTankView(tanksPick.checked ? 'grow' : 'fixed'));
   tanksRow.append(document.createTextNode(t('nav.tanksGrow')), tanksPick);
 
+  // The time zone every agent's schedule runs in, one for the person (the browser's until they set one):
+  // a change moves all of them at once. Where this browser is now, when it is elsewhere.
+  const tzRow = document.createElement('label');
+  tzRow.className = 'row tz-row';
+  const tzPick = document.createElement('select');
+  tzPick.className = 'lang';
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const offsetOf = zone => { try { return new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortOffset' }).formatToParts(new Date()).find(p => p.type === 'timeZoneName')?.value.replace('GMT', 'UTC') || 'UTC'; } catch { return 'UTC'; } };
+  const minutes = o => { const m = /UTC([+-])(\d+)(?::(\d+))?/.exec(o); return m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +(m[3] || 0)) : 0; };
+  const zones = (Intl.supportedValuesOf?.('timeZone') ?? [here]).map(z => ({ z, o: offsetOf(z) })).sort((a, b) => minutes(a.o) - minutes(b.o) || a.z.localeCompare(b.z));
+  for (const { z, o } of zones) tzPick.add(new Option(`${o} · ${z.split('/').pop().replace(/_/g, ' ')}`, z));
+  const tzNote = document.createElement('span');
+  tzNote.className = 'tz-note';
+  const showTz = zone => {
+    if (zone && ![...tzPick.options].some(o => o.value === zone)) tzPick.add(new Option(`${offsetOf(zone)} · ${zone}`, zone));
+    tzPick.value = zone || here;
+    tzNote.textContent = zone && offsetOf(zone) !== offsetOf(here) ? t('nav.tzHere', `${offsetOf(here)} · ${here.split('/').pop().replace(/_/g, ' ')}`) : '';
+  };
+  tzPick.addEventListener('change', async () => {
+    const was = tzPick.dataset.zone;
+    const { error } = await supabase.rpc('set_time_zone', { tz: tzPick.value });
+    if (error) { showTz(was); return; }
+    tzPick.dataset.zone = tzPick.value; showTz(tzPick.value);
+  });
+  tzRow.append(document.createTextNode(t('nav.tz')), tzPick, tzNote);
+  tzRow.title = t('nav.tzTip');
+  supabase.from('accounts').select('time_zone').maybeSingle().then(({ data }) => {
+    if (!data) { tzRow.remove(); return; }
+    // None yet: the browser's, written to the account.
+    if (!data.time_zone) supabase.rpc('set_time_zone', { tz: here }).then(({ error }) => { if (!error) { tzPick.dataset.zone = here; showTz(here); } });
+    else { tzPick.dataset.zone = data.time_zone; showTz(data.time_zone); }
+  });
+
   // Adding another funnel (on the Connect page): seldom done, so here rather than on the board. (Emails about agents'
   // questions are hidden for now: no switch for them here, so none are sent.)
   const addFunnel = document.createElement('a');
@@ -141,7 +174,7 @@ if (signin && session) {
     location.replace(siteUrl(''));
   });
 
-  menu.append(email, planRow, langRow, flowRow, tanksRow, addFunnel, out);
+  menu.append(email, planRow, langRow, flowRow, tanksRow, tzRow, addFunnel, out);
   profile.append(button, menu);
   signin.after(profile);
 

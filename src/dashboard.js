@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=7f6a624d';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=7f6a624d';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=7f6a624d';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=7f6a624d';
-import { runsIn, runStart } from './runs.js?v=7f6a624d';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=45620380';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=45620380';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=45620380';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=45620380';
+import { runsIn, runStart } from './runs.js?v=45620380';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -621,7 +621,7 @@ export function mountDashboard(funnels, opts = {}) {
       if (done.has(k)) continue;  // one agent in two places on the board is one role
       done.add(k);
       const exs = (l?.executors ?? []).filter(e => e.enabled !== false && e.app);
-      const scheduled = !!(l?.schedule && l.schedule_on), tz = l?.time_zone ?? 'Asia/Ho_Chi_Minh';
+      const scheduled = !!(l?.schedule && l.schedule_on), tz = l?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (!scheduled && a.state === 'pause') continue;
       const times = scheduled ? pacedTimes(l.schedule, tz, pace, now, until, launchCounts?.get(k)?.lastSched ?? null) : [];
       // The rest at last week's pace: its runs then that weren't on a schedule (Run now; without one, the
@@ -1225,7 +1225,7 @@ export function mountDashboard(funnels, opts = {}) {
     // How often it runs, as its card's Launch says ("Launch · every 12 h from 0:30", at a pace other than
     // ×1 with it; "Paused" off its schedule), for a role Goalcraft starts; then what it costs, as in its
     // card: "$4.60 per run, $750 a week".
-    const when = a.launch ? launchTitle(a.launch.schedule_on, a.launch.schedule) : '';
+    const when = a.launch ? launchTitle(a.launch.schedule_on, a.launch.schedule, a.launch.time_zone) : '';
     return [name, how, when, costLine(a.usage)].filter(Boolean).join('\n');
   }
   // The service a list or notes link leads to, by its address; any other site by its own name.
@@ -1592,9 +1592,12 @@ export function mountDashboard(funnels, opts = {}) {
   // Spare's hint: what on and what off mean, each on its own line, the way it is now first.
   const spareTip = on => (on ? ['launch.spareOn', 'launch.spareOff'] : ['launch.spareOff', 'launch.spareOn']).map(k => t(k)).join('\n');
   // At a pace other than ×1 (one for all the agents, set in Limits), it follows the schedule's words.
-  const launchTitle = (on, schedule) => {
-    const p = opts.pace?.()?.now ?? 1;
-    return on && schedule ? `${t('launch.title')} · ${scheduleWords(schedule)}${p !== 1 ? ` · ${t('launch.pace', paceLabel(p))}` : ''}` : t('launch.paused');
+  // Its hours are the person's time zone's (the profile's): when this browser is in another, it says which
+  // ("UTC+7"), the timers and runs being in the browser's.
+  const zoneOffset = zone => { try { return new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortOffset' }).formatToParts(new Date()).find(p => p.type === 'timeZoneName')?.value.replace('GMT', 'UTC') || 'UTC'; } catch { return null; } };
+  const launchTitle = (on, schedule, zone) => {
+    const p = opts.pace?.()?.now ?? 1, o = zone && zoneOffset(zone), away = o && o !== zoneOffset(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    return on && schedule ? `${t('launch.title')} · ${scheduleWords(schedule)}${away ? ` (${o})` : ''}${p !== 1 ? ` · ${t('launch.pace', paceLabel(p))}` : ''}` : t('launch.paused');
   };
   // What the person last saved in a role's Launch, kept for two minutes: a save takes a few seconds and
   // goes on when the card is closed, and the board's data may be from before it, so the card opened
@@ -1618,7 +1621,7 @@ export function mountDashboard(funnels, opts = {}) {
       : pcs.length ? `<p class="l-row l-one">${esc(t('launch.computer'))}: ${esc(pcs[0].name)}</p>` : '';
     const form = scheduleForm(l.schedule);
     const guide = l.guide_url ? `<a class="launch-guide" href="${esc(l.guide_url)}" target="_blank" rel="noopener" data-tip="${esc(t('launch.guideTip'))}">${NOTE_ICON}<span>${esc(t('launch.guide'))}</span></a>` : '';
-    return `<div class="launch"><details class="launch-box"><summary><span class="l-title fold-title">${esc(launchTitle(l.schedule_on, l.schedule))}</span><span class="l-state" aria-live="polite"></span></summary>
+    return `<div class="launch"><details class="launch-box"><summary><span class="l-title fold-title">${esc(launchTitle(l.schedule_on, l.schedule, l.time_zone))}</span><span class="l-state" aria-live="polite"></span></summary>
       <div class="l-row"><label class="l-sched" data-tip="${esc(t('launch.scheduleTip'))}"><input type="checkbox" class="switch l-on"${l.schedule_on && l.schedule ? ' checked' : ''}>${esc(t('launch.schedule'))}</label>${guide}</div>
       <div class="l-pace"><select class="l-every"><option value="own"${form.own ? ' selected' : ''}>${esc(t('launch.ownTimes'))}</option>${EVERY.map(m => `<option value="${m}"${form.every === m ? ' selected' : ''}>${esc(everyName(m))}</option>`).join('')}</select>
         <div class="l-when"><select class="l-dow"${form.every === 10080 ? '' : ' hidden'}>${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}"${form.dow === d ? ' selected' : ''}>${esc(new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(new Date(2024, 0, 7 + d)))}</option>`).join('')}</select>
@@ -1745,7 +1748,7 @@ export function mountDashboard(funnels, opts = {}) {
       const state = box.querySelector('.l-state');
       state.textContent = t('launch.saving'); say('');
       const title = box.querySelector('.l-title'), was = title.textContent;
-      title.textContent = launchTitle(patch.schedule_on, patch.schedule);
+      title.textContent = launchTitle(patch.schedule_on, patch.schedule, l.time_zone);
       // The executors are written again only when they changed (two requests fewer for a schedule).
       const row = x => [x.app, x.enabled !== false, x.model || null, x.effort || null, x.app === 'grok' ? false : x.new_chat !== false, x.full_access !== false, x.bot_id || null, x.computer || null];
       const same = JSON.stringify(executors.map(row)) === JSON.stringify((l.executors ?? []).map(row));

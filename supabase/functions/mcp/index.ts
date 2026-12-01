@@ -165,7 +165,9 @@ const openTasks = (rows: any[]) => rows.filter(t => !t.done_at).sort((a, b) => a
 async function plan(db: Db) {
   // The plan the limits use: Pro only while it is paid for (or granted) up to now.
   const name = (check(await db.rpc('my_plan')) as string | null) ?? 'free'
-  return { plan: name, max_funnels: name === 'pro' ? 10 : 3, max_stages: name === 'pro' ? 5 : 3, max_agents_per_zone: name === 'pro' ? 6 : 1 }
+  // And the person's time zone, every role's schedule runs in (set in their profile).
+  const { data: acc } = await db.from('accounts').select('time_zone').maybeSingle()
+  return { plan: name, time_zone: acc?.time_zone ?? null, max_funnels: name === 'pro' ? 10 : 3, max_stages: name === 'pro' ? 5 : 3, max_agents_per_zone: name === 'pro' ? 6 : 1 }
 }
 
 // Emails the person about a new question if they asked for it, after the reply has gone out to the
@@ -516,9 +518,9 @@ function server(db: Db, caller: Caller) {
     inputSchema: req({
       funnel_id: funnelId,
       agent,
-      schedule: z.string().regex(/^\S+( \S+){4}$/).nullable().optional().describe('Five-field cron in time_zone, e.g. "0 9,18 * * *" (9:00 and 18:00 daily), "30 */4 * * *"; null: no schedule (the agent names its next run)'),
+      schedule: z.string().regex(/^\S+( \S+){4}$/).nullable().optional().describe('Five-field cron in the person\'s time zone (list_funnels time_zone), e.g. "0 9,18 * * *" (9:00 and 18:00 daily), "30 */4 * * *"; null: no schedule (the agent names its next run)'),
       schedule_on: z.boolean().optional().describe('false turns the schedule off: the role goes on pause'),
-      time_zone: z.string().min(1).max(64).optional().describe('IANA time zone of the schedule, e.g. "Asia/Ho_Chi_Minh" (the default)'),
+      time_zone: z.string().min(1).max(64).optional().describe('Ignored: every role\'s schedule runs in the person\'s one time zone, set in their profile on the dashboard (list_funnels time_zone)'),
       computer: z.string().min(1).max(64).nullable().optional().describe('The role\'s main computer (as wake_script.computers names it): it starts there whenever that computer is on, else on another; null: the first one set up'),
       mode: z.enum(['even', 'priority']).optional(),
       quota_limit: z.number().min(1).max(100).optional().describe('An executor whose plan has used this much of its quota (%) takes no new runs (95 by default)'),
@@ -537,11 +539,12 @@ function server(db: Db, caller: Caller) {
     annotations: { title: 'Set how Goalcraft starts a role', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (a) => {
     const f = await funnelRow(db, a.funnel_id)
-    if (a.schedule && !cronNext(a.schedule, a.time_zone ?? 'Asia/Ho_Chi_Minh')) fail(`"${a.schedule}" is not a cron Goalcraft can read: five fields, minute hour day month weekday`)
+    if (a.schedule && !cronNext(a.schedule, 'UTC')) fail(`"${a.schedule}" is not a cron Goalcraft can read: five fields, minute hour day month weekday`)
     if (a.schedule && cronMinGap(a.schedule) < MIN_GAP) fail(`"${a.schedule}" runs more often than every ${MIN_GAP} minutes: a role starts at most every ${MIN_GAP} minutes`)
     for (const e of a.executors ?? []) if (e.app === 'grok' && !e.bot_id) fail('A Grok Bot executor needs its bot_id')
     const patch: Record<string, unknown> = { funnel_id: f.id, agent: a.agent }
-    for (const k of ['schedule', 'schedule_on', 'time_zone', 'mode', 'quota_limit', 'guide_url', 'computer'] as const) if (a[k] !== undefined) patch[k] = a[k]
+    // Its time zone is the person's (the database sets it): not one of its own.
+    for (const k of ['schedule', 'schedule_on', 'mode', 'quota_limit', 'guide_url', 'computer'] as const) if (a[k] !== undefined) patch[k] = a[k]
     check(await db.from('role_launch').upsert(patch, { onConflict: 'funnel_id,agent' }))
     if (a.executors) {
       check(await db.from('role_executors').delete().eq('funnel_id', f.id).eq('agent', a.agent))

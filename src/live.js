@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=7f6a624d';
-import { cronNext } from './cron.js?v=7f6a624d';
-import { runStart, runsIn } from './runs.js?v=7f6a624d';
+import { supabase } from './auth.js?v=45620380';
+import { cronNext } from './cron.js?v=45620380';
+import { runStart, runsIn } from './runs.js?v=45620380';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -574,7 +574,7 @@ export async function saveLaunch(a, patch, executors) {
   // does the same, and turns a schedule switched off into a pause): a role asleep sleeps until the new
   // schedule's next time, and one paused for its schedule being off wakes to sleep until then.
   if (patch.schedule && patch.schedule_on) {
-    const at = cronNext(patch.schedule, a.launch?.time_zone ?? 'Asia/Ho_Chi_Minh');
+    const at = cronNext(patch.schedule, a.launch?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
     if (at) {
       const next_run_at = new Date(at).toISOString();
       await supabase.from('presence').update({ next_run_at }).match(role).eq('state', 'sleep');

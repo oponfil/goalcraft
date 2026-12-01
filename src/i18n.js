@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=7f6a624d';
-import vi from './lang/vi.js?v=7f6a624d';
-import ja from './lang/ja.js?v=7f6a624d';
-import pt from './lang/pt.js?v=7f6a624d';
-import tr from './lang/tr.js?v=7f6a624d';
-import ko from './lang/ko.js?v=7f6a624d';
+import es from './lang/es.js?v=45620380';
+import vi from './lang/vi.js?v=45620380';
+import ja from './lang/ja.js?v=45620380';
+import pt from './lang/pt.js?v=45620380';
+import tr from './lang/tr.js?v=45620380';
+import ko from './lang/ko.js?v=45620380';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -109,6 +109,9 @@ const STRINGS = {
   'nav.notifyLong': L('Email me when an agent asks a question', 'Присылать письмо, когда агент задаёт вопрос', '智能体提问时给我发邮件', 'ส่งอีเมลเมื่อเอเจนต์ถามคำถาม'),
   'nav.signout': L('Sign out', 'Выйти', '退出', 'ออกจากระบบ'),
   'nav.flow': L('Flows', 'Прирост', '增长', 'การเพิ่มขึ้น'),
+  'nav.tz': L('Time zone', 'Часовой пояс'),
+  'nav.tzTip': L('Every agent\'s schedule runs in it: "9:00" is 9:00 here. Change it and all of them move at once; travelling, leave it and they keep their hours.', 'По нему идут расписания всех агентов: «9:00» — это 9:00 в этом поясе. Смените его — все сдвинутся сразу; в поездке можно не менять, и агенты останутся на своих часах.'),
+  'nav.tzHere': L(z => `you are in ${z} now`, z => `сейчас вы в ${z}`),
   'flow.h': L('per hour', 'в час', '每小时', 'ต่อชั่วโมง'),
   'flow.d': L('per day', 'в день', '每天', 'ต่อวัน'),
   'flow.w': L('per week', 'в неделю', '每周', 'ต่อสัปดาห์'),
