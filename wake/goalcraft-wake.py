@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-11-30.3'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-01.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -2100,6 +2100,7 @@ def launch_command(l):
         cmd += ['--dangerously-bypass-approvals-and-sandbox'] if full else []
         if thread:
             l['resumed'] = True
+            note = l.get('resume_prompt') or note  # in its own thread: the short note, as for Claude
         return cmd + ([thread] if thread else []) + [note], None
     if l['app'] == 'antigravity':
         api = agentapi_command()
@@ -2160,6 +2161,9 @@ def run_launch(key, l):
                 found = claude_resume(l)
                 if found:
                     l['session'], l['cwd'], l['resumed'] = found[0], found[1], True
+                    # An answer or a message in its own conversation: the short note (its guide and
+                    # instructions are already in it); in a new one, the whole note.
+                    l['prompt'] = l.get('resume_prompt') or l['prompt']
                 else:
                     l['session'] = str(uuid.uuid4())
                     if l.get('resume'):

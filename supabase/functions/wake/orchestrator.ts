@@ -118,6 +118,24 @@ export function prompt(role: Row, funnel: Row, presence: Row | null, ex: Row, re
   return lines.join('\n')
 }
 
+// The note for a start that goes on in the role's own conversation (an answer, a message, another
+// agent's reply): its guide and instructions are already in it, so it doesn't read them again (until
+// 1.12.2026 it got the whole note above and read both once more). The wake script sends it only when it
+// does go on in that conversation (resume_prompt); in a new one it sends the whole note.
+export function goOnPrompt(role: Row, funnel: Row, presence: Row | null, ex: Row, reason: string, pace = 1) {
+  const zone = presence?.zone == null ? '"supervisor"' : String(presence.zone)
+  const why = { message: 'a message for you', answer: 'the person answered your question', reply: 'another agent replied to your message' }[reason] ?? 'a run'
+  const scheduled = role.schedule && role.schedule_on
+  const lines = [
+    `Goalcraft goes on with you in this conversation for ${why}. Your funnel's guide and your instructions are above: don't read them again.`,
+    `1. Call set_agent_state(work) with funnel_id "${funnel.key}", agent "${role.agent}", zone ${zone}, provider "${PROVIDER[ex.app]}"; again every 5 minutes while you work.`,
+    '2. Call get_messages and get_answer, do what they ask as your instructions say, and reply to each in one short line.',
+    `3. At the end write what you did into the "last run" block of your instructions, then set_agent_state(sleep) with summary, one short line${scheduled ? ' (no next_run_at: Goalcraft starts you on the role\'s schedule)' : ' with next_run_at, when you should run next'}.`,
+    ...(pace !== 1 && !scheduled ? [`The person's agents run at pace ${paceLabel(pace)} now: the next_run_at you name is ${pace < 1 ? `${Math.round(1 / pace)} times further` : `${pace} times nearer`}.`] : []),
+  ]
+  return lines.join('\n')
+}
+
 // The app a conversation is in, by its link, when the wake script can go on in it (Claude Code's
 // --resume, codex exec resume, a Grok Bot bot's one conversation); null for one it can't (Antigravity, a
 // web chat).
@@ -339,6 +357,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
           offer.push({ resume,
             launch: waiting.id, funnel_id: f?.key, agent: role.agent, app: ex.app, model: ex.model, effort: ex.effort,
             new_chat: ex.new_chat, full_access: ex.full_access, bot_id: ex.bot_id, prompt: prompt(role, f ?? {}, p, ex, waiting.reason, pace),
+            ...(goOn ? { resume_prompt: goOnPrompt(role, f ?? {}, p, ex, waiting.reason, pace) } : {}),
             // The conversation's name in its app (a run from the command line has none: the app shows its folder).
             title: p?.display_name || role.agent,
           })
