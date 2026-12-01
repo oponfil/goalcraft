@@ -429,6 +429,9 @@ function server(db: Db, caller: Caller) {
     // A run Goalcraft gave a Grok Bot bot: its chat is that bot's one conversation, whether or not the
     // agent sends it (it often leaves chat_url out).
     if (!chat_url && launched === 'grok' && launch?.bot) chat_url = `grokbot://app/v1/agent?id=${launch.bot}`
+    // A run Goalcraft started in Antigravity: its agent can only send the app (antigravity://), the start
+    // knows which conversation (the script read its id), so an answer later goes on in it.
+    if (launch?.chat && (!chat_url || chat_url === 'antigravity://')) chat_url = launch.chat
     let question_id: string | null = null
     const asked = a.state === 'ask' ? a.question! : null
     if (asked) {

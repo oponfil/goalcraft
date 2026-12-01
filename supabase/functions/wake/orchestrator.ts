@@ -137,11 +137,12 @@ export function goOnPrompt(role: Row, funnel: Row, presence: Row | null, ex: Row
 }
 
 // The app a conversation is in, by its link, when the wake script can go on in it (Claude Code's
-// --resume, codex exec resume, a Grok Bot bot's one conversation); null for one it can't (Antigravity, a
-// web chat).
+// --resume, codex exec resume, a Grok Bot bot's one conversation, an Antigravity conversation named by its
+// id: agentapi send-message); null for one it can't (antigravity:// alone, a web chat).
 export function chatApp(url: string | null | undefined): string | null {
   if (!url) return null
-  return /^claude:/i.test(url) ? 'claude' : /^codex:/i.test(url) ? 'codex' : /^grokbot:/i.test(url) ? 'grok' : null
+  return /^claude:/i.test(url) ? 'claude' : /^codex:/i.test(url) ? 'codex' : /^grokbot:/i.test(url) ? 'grok'
+    : /^antigravity:\/\/[0-9a-f-]{36}$/i.test(url) ? 'antigravity' : null
 }
 const CHAT_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 // The computer a conversation of the agent is on: that of the start whose run worked in it (its link may
@@ -339,7 +340,11 @@ export async function dispatch(admin: any, user: string, key: Row) {
       const there = goOn?.chat_computer ?? null
       const allowed = there ? all.filter((k: Row) => k.computer === there) : role.computer_fallback ? all : all.filter((k: Row) => k.computer === home)
       const ex = off ? null : choose(role, goOn ? mine.filter((e: Row) => e.app === chatApp(goOn.chat_url)) : mine, allowed, q, now, horizon - now, skip)
-      if (!ex) {
+      if (!ex && goOn && !off && starts.some((l: Row) => !l.claimed_at && l.id !== waiting.id)) {
+        // One in a conversation that can't be reached now (its computer or app is off, say Antigravity
+        // closed) doesn't hold up the starts behind it: the role's next run reads what it was for.
+        await end(waiting, 'skipped', `its conversation can't be reached now${there ? ` (on ${there})` : ''}: the next run reads what it was for`)
+      } else if (!ex) {
         // Why it waits (one ended above, its app off, needs none).
         const note = there ? `waiting for ${there}, where its conversation is, or quotas used up`
           : role.computer_fallback ? 'no executor can take it now (computers off, quotas used up)' : `waiting for ${home} (no spare computer allowed), or quotas used up`
@@ -394,6 +399,18 @@ export async function claimLaunch(admin: any, user: string, keyId: string, compu
 
 // A start's next try leaves out the executors that didn't start it: the one that just failed and those before it.
 const skipAfter = (l: Row) => [...new Set([...(l.skip_executors ?? []), l.executor_id].filter(Boolean))]
+
+// The conversation a start opened (Antigravity's id, as agentapi printed it): the agent's chat from now
+// on, so what is said to it later goes on there. Its run's and the role's link too, if the agent already
+// named the app alone (antigravity://) before the script said which conversation.
+export async function launchChat(admin: any, user: string, id: string, url: string) {
+  if (!/^antigravity:\/\/[0-9a-f-]{36}$/i.test(url)) return
+  const { data: l } = await admin.from('role_launches').update({ opened_chat: url }).eq('id', id).eq('user_id', user)
+    .select('funnel_id, agent, run_id').maybeSingle()
+  if (!l) return
+  if (l.run_id) await admin.from('agent_runs').update({ chat_url: url }).eq('id', l.run_id).or('chat_url.is.null,chat_url.eq.antigravity://')
+  if (l.run_id) await admin.from('presence').update({ chat_url: url }).eq('funnel_id', l.funnel_id).eq('agent', l.agent).or('chat_url.is.null,chat_url.eq.antigravity://')
+}
 
 // The app the script started has finished: a start the agent never began failed (the next executor gets
 // the role); one it began ends when the agent says so (or goes silent).

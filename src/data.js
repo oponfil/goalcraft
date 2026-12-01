@@ -1,5 +1,5 @@
 // Demo data shown on the landing page. In the product this comes from agents via MCP.
-import { lang } from './i18n.js?v=42294b5e';
+import { lang } from './i18n.js?v=411f17bf';
 
 export const AGENTS = {
   // app: turns a web chat link into one that opens the desktop app, where the app has a link scheme.
@@ -52,7 +52,9 @@ export function agentInfo(id, where) {
 
 // Where "Open" and "Reply" go: the agent's desktop app when it has a link scheme (Claude,
 // ChatGPT), otherwise its chat in the browser. App links fall back to the web chat (dashboard.js).
-export const chatLink = (info, url) => (url && info.app ? info.app(url) : url);
+// Antigravity has no link to one conversation: its own (antigravity://<id>, which Goalcraft keeps to go on
+// in it) opens the app.
+export const chatLink = (info, url) => (/^antigravity:\/\/./i.test(url || '') ? 'antigravity://' : url && info.app ? info.app(url) : url);
 
 // A button in the agent's own colour, with text that stays readable on it.
 export function agentButton(info) {

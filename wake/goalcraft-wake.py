@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-01.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-01.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -2119,6 +2119,15 @@ def launch_command(l):
         # which agentapi doesn't know: it ran each start on its default, a Gemini model, whatever was set.
         ident = next((m.get('model_id') or m['id'] for m in antigravity_models(hub, leaving=True)
                       if model in (m['label'], m['id'], m.get('model_id'))), None) if model else None
+        # An answer or a message in the conversation it goes on in (its link names it, antigravity://<id>), when
+        # that conversation is here: the short note into it, as the person writing there; it goes on with the
+        # model it has. Else a new conversation with the whole note.
+        m = re.fullmatch(r'antigravity://([0-9a-f-]{36})', l.get('resume') or '', re.I)
+        if m and (ANTIGRAVITY / f'{m.group(1)}.db').exists():
+            l['resumed'], l['session'] = True, m.group(1)
+            return (api + ['send-message', m.group(1), l.get('resume_prompt') or note], env), None
+        if m:
+            log(f'launch {l["agent"]} in {l["funnel_id"]}: its Antigravity conversation {m.group(1)} is not on this computer: a new one')
         if model and not ident:
             return None, f'Antigravity has no model "{model}" here'
         return (api + ['new-conversation'] + ([f'--model={ident}'] if ident else []) + [f'--title={l.get("title") or "Goalcraft: " + l["agent"]}', note], env), None
@@ -2198,6 +2207,15 @@ def run_launch(key, l):
                                  creationflags=NO_WINDOW, timeout=4 * 3600)
             text = (out.stdout.strip() or out.stderr.strip())
             last = (text.splitlines() or [''])[-1][:200]
+            if l['app'] == 'antigravity' and not out.returncode and not l.get('resumed'):
+                # The conversation agentapi opened ({"response": {"newConversation": {"conversationId": …}}}):
+                # Goalcraft keeps it as the run's chat, so an answer or a message goes on in it later.
+                m = re.search(r'"conversationId"\s*:\s*"([0-9a-f-]{36})"', out.stdout)
+                if m:
+                    try:
+                        launch_post(key, {'launch_chat': lid, 'chat_url': f'antigravity://{m.group(1)}'})
+                    except Exception as e:
+                        log(f'launch {who}: could not send its conversation: {e}')
             if l['app'] == 'codex':  # its thread, as codex exec prints it: "session id: <uuid>"
                 m = re.search(r'session id:\s*([0-9a-f-]{36})', out.stdout + out.stderr)
                 if m:

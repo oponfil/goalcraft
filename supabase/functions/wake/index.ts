@@ -11,7 +11,8 @@
 //   GET /wake?claim=1 also → { launches: [{ launch, funnel_id, agent, app, model, effort, new_chat, full_access,
 //                          bot_id, prompt }] }: the orchestrator's starts this computer can do (orchestrator.ts);
 //   POST /wake { launch_claim: id } → { claimed }; { launch_done: id, ok, note, said } → { ok }: the script took a start,
-//                          and its app finished; { inventory: { app: { models, running?, signed_in? } } } → { saved }
+//                          and its app finished; { launch_chat: id, chat_url } → { ok }: the conversation it opened
+//                          (Antigravity's, antigravity://<id>); { inventory: { app: { models, running?, signed_in? } } } → { saved }
 //   Stopped from the board (wake_keys.stopped_at): GET /wake?claim=1 → { wake: [], launches: [], stopped: true, script }:
 //                          the script only asks again every minute until it is started; claims are refused
 //   GET /wake?agents=1   → { agents: [{ agent, funnel_id, app, session }] }: the agents on this computer whose
@@ -36,7 +37,7 @@
 // are listed; each listing marks what it wakes for, so the next one does not repeat it.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2'
 import { WAKE_RELEASE } from './release.ts'
-import { claimLaunch, dispatch, launchDone } from './orchestrator.ts'
+import { claimLaunch, dispatch, launchChat, launchDone } from './orchestrator.ts'
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const SILENT = 10 * 60e3 // the dashboard's own threshold for an amber triangle
@@ -232,6 +233,7 @@ Deno.serve(async (req) => {
     // The orchestrator (orchestrator.ts): the script took a start, finished one, or says what it can run.
     if (typeof body?.launch_claim === 'string') return json({ claimed: await claimLaunch(admin, user, owner.id, computer ?? owner.computer, body.launch_claim) })
     if (typeof body?.launch_done === 'string') { await launchDone(admin, user, body.launch_done, body.ok !== false, typeof body.note === 'string' ? body.note : null, typeof body.said === 'string' ? body.said : null); return json({ ok: true }) }
+    if (typeof body?.launch_chat === 'string' && typeof body.chat_url === 'string') { await launchChat(admin, user, body.launch_chat, body.chat_url); return json({ ok: true }) }
     if (body?.inventory && typeof body.inventory === 'object') {
       const { error } = await admin.from('wake_keys').update({ inventory: body.inventory }).eq('id', owner.id)
       return error ? json({ error: 'failed' }, 500) : json({ saved: true })
