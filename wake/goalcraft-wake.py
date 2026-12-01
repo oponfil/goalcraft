@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-01.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-01.3'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -2071,6 +2071,24 @@ def codex_name(codex, thread, name):
             pass
 
 
+def resume_target(l):
+    """The conversation on this computer a start goes on in (its link: l['resume'], the one the start
+    is for), by its app: a Claude session (its id and folder), a Codex thread, an Antigravity conversation
+    (its id), the role's Grok Bot bot (its one conversation, reached from any computer). None: a new one."""
+    if not l.get('resume'):
+        return None
+    if l['app'] == 'claude':
+        return claude_resume(l)
+    if l['app'] == 'codex':
+        return codex_resume(l)
+    if l['app'] == 'antigravity':
+        m = re.fullmatch(r'antigravity://([0-9a-f-]{36})', l['resume'], re.I)
+        return m.group(1) if m and (ANTIGRAVITY / f'{m.group(1)}.db').exists() else None
+    if l['app'] == 'grok':
+        return l['bot_id'] if l.get('bot_id') and l['bot_id'] in l['resume'] else None
+    return None
+
+
 def launch_command(l):
     """The command that starts a role's run: in the conversation it goes on in (l['resumed']), else in a
     new one of its app; or None and why not."""
@@ -2093,14 +2111,11 @@ def launch_command(l):
         codex = find('codex')
         if not codex:
             return None, 'codex command not found'
-        thread = codex_resume(l)
+        thread = l.get('found')
         cmd = [codex, 'exec'] + (['resume'] if thread else []) + ['--skip-git-repo-check']
         cmd += ['-m', model] if model else []
         cmd += ['-c', f'model_reasoning_effort="{effort}"'] if effort else []
         cmd += ['--dangerously-bypass-approvals-and-sandbox'] if full else []
-        if thread:
-            l['resumed'] = True
-            note = l.get('resume_prompt') or note  # in its own thread: the short note, as for Claude
         return cmd + ([thread] if thread else []) + [note], None
     if l['app'] == 'antigravity':
         api = agentapi_command()
@@ -2119,15 +2134,9 @@ def launch_command(l):
         # which agentapi doesn't know: it ran each start on its default, a Gemini model, whatever was set.
         ident = next((m.get('model_id') or m['id'] for m in antigravity_models(hub, leaving=True)
                       if model in (m['label'], m['id'], m.get('model_id'))), None) if model else None
-        # An answer or a message in the conversation it goes on in (its link names it, antigravity://<id>), when
-        # that conversation is here: the short note into it, as the person writing there; it goes on with the
-        # model it has. Else a new conversation with the whole note.
-        m = re.fullmatch(r'antigravity://([0-9a-f-]{36})', l.get('resume') or '', re.I)
-        if m and (ANTIGRAVITY / f'{m.group(1)}.db').exists():
-            l['resumed'], l['session'] = True, m.group(1)
-            return (api + ['send-message', m.group(1), l.get('resume_prompt') or note], env), None
-        if m:
-            log(f'launch {l["agent"]} in {l["funnel_id"]}: its Antigravity conversation {m.group(1)} is not on this computer: a new one')
+        # In the conversation it goes on in: the note into it, as the person writing there (with the model it has).
+        if l.get('resumed'):
+            return (api + ['send-message', l['found'], note], env), None
         if model and not ident:
             return None, f'Antigravity has no model "{model}" here'
         return (api + ['new-conversation'] + ([f'--model={ident}'] if ident else []) + [f'--title={l.get("title") or "Goalcraft: " + l["agent"]}', note], env), None
@@ -2165,18 +2174,20 @@ def run_launch(key, l):
         import uuid
         started = time.time()
         try:
+            # The conversation it goes on in, when it is here, on every app the same: the short note for an
+            # answer, a message or a reply (its guide and instructions are already in it; resume_prompt), the
+            # whole note for a start on the schedule or Run now there (new_chat off) and in a new one.
+            l['found'] = resume_target(l)
+            l['resumed'] = l['found'] is not None
+            if l['resumed']:
+                l['prompt'] = l.get('resume_prompt') or l['prompt']
+            elif l.get('resume'):
+                log(f'launch {who}: its conversation {l["resume"]} is not on this computer: a new one, with the whole note')
             if l['app'] == 'claude':
-                # The conversation it goes on in, when it is here (with its folder); else a new one.
-                found = claude_resume(l)
-                if found:
-                    l['session'], l['cwd'], l['resumed'] = found[0], found[1], True
-                    # An answer or a message in its own conversation: the short note (its guide and
-                    # instructions are already in it); in a new one, the whole note.
-                    l['prompt'] = l.get('resume_prompt') or l['prompt']
+                if l['resumed']:
+                    l['session'], l['cwd'] = l['found']
                 else:
                     l['session'] = str(uuid.uuid4())
-                    if l.get('resume'):
-                        log(f'launch {who}: its conversation {l["resume"]} is not on this computer: a new one')
                 # The link that opens this run in the Claude app, for its card; the agent sends it: the
                 # conversation's own when it goes on in one, so the card keeps opening that one.
                 chat = l['resume'] if l.get('resumed') else claude_app_session(l)
@@ -2193,7 +2204,7 @@ def run_launch(key, l):
                 remember_launch({'launch': lid, 'agent': l['agent'], 'funnel_id': l['funnel_id'], 'app': l['app'], 'session': l.get('session')})
             if l['app'] == 'grok':
                 err = grok_send(l.get('bot_id'), l['prompt'])
-                log(f'launched {who}' if not err else f'launch {who} failed: {err}')
+                log(f'launched {who}{" (went on in its conversation)" if l["resumed"] else ""}' if not err else f'launch {who} failed: {err}')
                 if err:
                     done(False, err)
                 return
