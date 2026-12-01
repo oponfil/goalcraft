@@ -363,6 +363,12 @@ button.btn { background: none; font: inherit; cursor: pointer; }
 .profile-menu .email { color: #B8AE9F; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-menu .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
 .profile-menu .row.check { justify-content: flex-start; line-height: 1.35; }
+/* The time zone, on lines of its own (they don't fit on one): its title, its list, and under it where
+   this browser is when that is elsewhere (as in site.css). */
+.profile-menu .row.tz-row { flex-direction: column; align-items: stretch; gap: 6px; }
+.profile-menu .row.tz-row select { width: 100%; max-width: none; }
+.profile-menu .tz-note { font-size: 12px; color: var(--muted, #8C8276); }
+.profile-menu .tz-note:empty { display: none; }
 .profile-menu .row.check input { margin: 0; accent-color: #F2C14E; cursor: pointer; flex: none; }
 .links .profile-menu select.lang { width: 128px; font-size: 14px; padding: 3px 4px; }
 /* The plan, and under it the link to pay or manage the subscription. */
