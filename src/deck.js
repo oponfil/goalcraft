@@ -1,8 +1,8 @@
 // The pitch deck: each slide's backdrop is one of the dashboard themes, with an agent of that theme
 // at work under the text. Arrow keys, Page Up/Down and Space move between slides.
-import { THEMES } from './themes.js?v=8c9927ae';
-import { AGENTS } from './data.js?v=8c9927ae';
-import { drawStanding, drawLying, drawBubble, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, MINER_H } from './sprites.js?v=8c9927ae';
+import { THEMES } from './themes.js?v=661c0899';
+import { AGENTS } from './data.js?v=661c0899';
+import { drawStanding, drawLying, drawBubble, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, MINER_H } from './sprites.js?v=661c0899';
 
 const K = 4;  // screen pixels per logical pixel, as blocky as the dashboard
 
