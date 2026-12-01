@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=23656b9a';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=23656b9a';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=23656b9a';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=23656b9a';
-import { runsIn, runStart } from './runs.js?v=23656b9a';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=42294b5e';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=42294b5e';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=42294b5e';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=42294b5e';
+import { runsIn, runStart } from './runs.js?v=42294b5e';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -811,11 +811,21 @@ export function mountDashboard(funnels, opts = {}) {
       <div class="pace-marks">${marks}</div></div>
     </div>`;
   }
+  // This week's runs Goalcraft started (a schedule or Run now) against the plan's (Free 100; Pro none):
+  // one line under the quotas, red once used up; what counts and when it starts over on hover.
+  const weekFmt = new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  function weekRunsLine() {
+    const w = opts.launchWeek?.();
+    if (!w) return '';
+    const over = w.cap != null && w.used >= w.cap;
+    const tip = w.cap != null ? t('spend.weekTip', weekFmt.format(new Date(w.resetsAt))) : t('spend.weekTipPro');
+    return `<p class="limits-week${over ? ' over' : ''}" data-tip="${esc(tip)}">${esc(t('spend.week'))}: <b>${w.used}${w.cap != null ? ` / ${w.cap}` : ''}</b></p>`;
+  }
   function limitsBlock(spent = []) {
     const calc = limitsCalc(spent);
     if (!calc) return '';
     const now = opts.pace?.()?.now ?? 1;
-    return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary>${paceBlock(calc)}<div class="limits-body">${calc.render(now)}</div></details>`;
+    return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary>${paceBlock(calc)}<div class="limits-body">${calc.render(now)}${weekRunsLine()}</div></details>`;
   }
   // The quotas' switches: off or on at once, then the card is drawn again (the forecast without it). Unsaved, it goes back.
   function bindQuotaSwitches(root, redraw) {
@@ -1774,6 +1784,8 @@ export function mountDashboard(funnels, opts = {}) {
       const error = await opts.onRunNow(a);
       link.classList.remove('busy');
       // Taken: the link gives way to where the start is; it comes back when the run is over.
+      // Over the week's runs (Free): when they start again.
+      if (error?.weekOver !== undefined) return tell(t('launch.weekOver', error.weekOver ? weekFmt.format(new Date(error.weekOver)) : '—'));
       if (!error || error === 'busy' || /duplicate|unique/i.test(error)) {
         link.outerHTML = `<span class="l-run-state">${esc(error ? t('launch.waiting') : t('launch.inQueue'))}</span>`;
         return tell('');

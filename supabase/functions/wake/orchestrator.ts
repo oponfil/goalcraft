@@ -159,7 +159,7 @@ async function chatPc(admin: any, funnelId: string, agent: string, url: string |
 // One pass for one person (see above). Returns the starts this computer (key) may take now.
 export async function dispatch(admin: any, user: string, key: Row) {
   const now = Date.now(), iso = (t: number) => new Date(t).toISOString()
-  const [roles, execs, open, keys, readings, presence, funnels, unread, answered, replied, pace, off] = await Promise.all([
+  const [roles, execs, open, keys, readings, presence, funnels, unread, answered, replied, pace, off, week] = await Promise.all([
     admin.from('role_launch').select('*').eq('user_id', user),
     admin.from('role_executors').select('*').eq('user_id', user).order('position'),
     admin.from('role_launches').select('*').eq('user_id', user).is('ended_at', null),
@@ -177,6 +177,8 @@ export async function dispatch(admin: any, user: string, key: Row) {
     paceOf(admin, user),
     // The quotas the person turned off (Limits): no executor on one of them is chosen.
     admin.from('quota_off').select('quota').eq('user_id', user),
+    // This week's runs and the plan's limit (Free 100, Pro none; launch_week, 20261201020000_launch_limit.sql).
+    admin.rpc('launch_week', { u: user }),
   ])
   if (roles.error || execs.error || open.error || keys.error) throw new Error('orchestrator: read failed')
   if (!roles.data?.length) return []
@@ -185,6 +187,10 @@ export async function dispatch(admin: any, user: string, key: Row) {
   const pres = new Map((presence.data ?? []).map((p: Row) => [`${p.funnel_id}|${p.agent}`, p]))
   const fun = new Map((funnels.data ?? []).map((f: Row) => [f.id, f]))
   const offer: Row[] = []
+  // New runs (on the schedule) the plan still starts this week; over it they wait for the next week (an
+  // answer, a message or a reply goes on as before: it doesn't count).
+  const w = week.data?.[0]
+  let weekLeft = w && w.cap != null ? w.cap - w.used : Infinity
 
   for (const role of roles.data) {
     const rk = `${role.funnel_id}|${role.agent}`
@@ -267,6 +273,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
       } else if (!queued && p?.state === 'sleep' && p.next_run_at && Date.parse(p.next_run_at) <= now) {
         if (lastAt == null || lastAt < Date.parse(p.next_run_at)) due = { reason: 'schedule', at: Date.parse(p.next_run_at) }
       }
+      if (due && weekLeft <= 0) due = null
       const msgs = (unread.data ?? []).filter((m: Row) => m.funnel_id === role.funnel_id && m.agent === role.agent)
       const ans = (answered.data ?? []).filter((a: Row) => a.funnel_id === role.funnel_id && a.agent === role.agent)
       const reps = (replied.data ?? []).filter((m: Row) => m.funnel_id === role.funnel_id && m.from_agent === role.agent)
@@ -301,7 +308,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
       if (due) {
         const { data } = await admin.from('role_launches').insert({ funnel_id: role.funnel_id, agent: role.agent, user_id: user, reason: due.reason, due_at: iso(due.at), ...chat }).select('*').single()
         if (data) starts.push(data)
-        if (data && due.reason === 'schedule') lastAt = due.at
+        if (data && due.reason === 'schedule') { lastAt = due.at; weekLeft-- }
       }
     }
     // A paused role's waiting starts go, except the person's Run now.

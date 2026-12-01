@@ -1,7 +1,7 @@
 // The demo: made-up funnels from src/data.js, with time running fast.
-import { FUNNELS, SUP_RUNS } from './data.js?v=23656b9a';
-import { mountDashboard } from './dashboard.js?v=23656b9a';
-import { t } from './i18n.js?v=23656b9a';
+import { FUNNELS, SUP_RUNS } from './data.js?v=42294b5e';
+import { mountDashboard } from './dashboard.js?v=42294b5e';
+import { t } from './i18n.js?v=42294b5e';
 
 // The demo's pace (Limits): set here, it stays for the visit.
 let demoOff = new Set();
@@ -22,6 +22,9 @@ mountDashboard(FUNNELS, {
   quotasOff: () => demoOff,
   onQuotaOff: async (q, off) => { demoOff = new Set(demoOff); if (off) demoOff.add(q); else demoOff.delete(q); },
   wakeScripts: demoWakeScripts,
+  // This week's new runs (a schedule or Run now) on Pro, without a limit: about a third of the week's runs
+  // above, the rest went on in their conversations (answers, messages).
+  launchWeek: () => ({ used: 2140, cap: null, resetsAt: null }),
 });
 
 // Made-up growth of a stage for its card, the same each time: about its flow per day, more on

@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=23656b9a';
-import vi from './lang/vi.js?v=23656b9a';
-import ja from './lang/ja.js?v=23656b9a';
-import pt from './lang/pt.js?v=23656b9a';
-import tr from './lang/tr.js?v=23656b9a';
-import ko from './lang/ko.js?v=23656b9a';
+import es from './lang/es.js?v=42294b5e';
+import vi from './lang/vi.js?v=42294b5e';
+import ja from './lang/ja.js?v=42294b5e';
+import pt from './lang/pt.js?v=42294b5e';
+import tr from './lang/tr.js?v=42294b5e';
+import ko from './lang/ko.js?v=42294b5e';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -537,6 +537,10 @@ const STRINGS = {
   'launch.effort': L('How hard it thinks (effort). As in the app: as set there.', 'Уровень рассуждений (effort). «Как в приложении» — как выставлено там.'),
   'launch.turnOn': L('Turn on', 'Включить'),
   'launch.turnOff': L('Turn off', 'Выключить'),
+  'launch.weekOver': L((d) => `This week's 100 runs are used up (Free): runs start again ${d}. Pro has no limit.`, (d) => `100 запусков этой недели израсходованы (Free): запуски снова с ${d}. На Pro ограничений нет.`, (d) => `本周 100 次运行已用完（Free）：${d} 起恢复运行。Pro 不限次数。`, (d) => `ใช้ 100 รอบของสัปดาห์นี้หมดแล้ว (Free): เริ่มได้อีกครั้ง ${d} Pro ไม่จำกัด`),
+  'spend.week': L('Runs this week', 'Запуски за неделю', '本周运行', 'รอบในสัปดาห์นี้'),
+  'spend.weekTip': L((d) => `Runs Goalcraft started this week: on a schedule or Run now (answers and messages don't count). Free has 100 a week; the count starts over ${d}.`, (d) => `Запуски, которые Goalcraft сделал на этой неделе: по расписанию или «Запустить сейчас» (ответы и сообщения не считаются). На Free 100 в неделю; счёт начнётся заново ${d}.`, (d) => `本周 Goalcraft 启动的运行：按计划或“立即运行”（回答和消息不计）。Free 每周 100 次；${d} 重新计数。`, (d) => `รอบที่ Goalcraft เริ่มในสัปดาห์นี้: ตามกำหนดเวลาหรือ "เริ่มตอนนี้" (คำตอบและข้อความไม่นับ) Free ได้ 100 รอบต่อสัปดาห์ เริ่มนับใหม่ ${d}`),
+  'spend.weekTipPro': L('Runs Goalcraft started this week: on a schedule or Run now (answers and messages don\'t count). Pro has no limit.', 'Запуски, которые Goalcraft сделал на этой неделе: по расписанию или «Запустить сейчас» (ответы и сообщения не считаются). На Pro ограничений нет.', '本周 Goalcraft 启动的运行：按计划或“立即运行”（回答和消息不计）。Pro 不限次数。', 'รอบที่ Goalcraft เริ่มในสัปดาห์นี้: ตามกำหนดเวลาหรือ "เริ่มตอนนี้" (คำตอบและข้อความไม่นับ) Pro ไม่จำกัด'),
   'launch.runNow': L('Run now', 'Запустить сейчас'),
   'launch.runNowTip': L('Start the role now, outside its schedule, on its executors in order.', 'Запустить роль сейчас, вне расписания, на её исполнителях по порядку.'),
   'launch.queued': L('Starting: it runs as soon as a computer takes it.', 'Запуск поставлен: начнётся, как только его возьмёт компьютер.'),
@@ -593,7 +597,7 @@ const STRINGS = {
   // Pricing
   'pricing.canceled': L((d) => `Subscription cancelled. Pro until ${d}, then Free.`, (d) => `Подписка отменена. Pro до ${d}, потом Free.`, (d) => `订阅已取消。Pro 有效至 ${d}，之后转为 Free。`, (d) => `ยกเลิกการสมัครแล้ว ใช้ Pro ได้ถึง ${d} จากนั้นเป็น Free`),
   'pricing.downgrade': L('Downgrade to Free', 'Перейти на Free', '降级到 Free', 'ลดเป็น Free'),
-  'pricing.downgradeConfirm': L('Downgrade to Free now? Pro ends at once. Your funnels stay; new ones follow the Free limits.', 'Перейти на Free сейчас? Pro закончится сразу. Ваши воронки останутся, новые — в пределах Free.', '现在降级到 Free？Pro 将立即结束。你的漏斗会保留，新建的按 Free 限制。', 'ลดเป็น Free ตอนนี้? Pro จะสิ้นสุดทันที กรวยที่มีอยู่ยังอยู่ ส่วนกรวยใหม่จะเป็นไปตามขีดจำกัดของ Free'),
+  'pricing.downgradeConfirm': L('Downgrade to Free now? Pro ends at once: from then on Goalcraft starts your agents up to 100 times a week.', 'Перейти на Free сейчас? Pro закончится сразу: дальше Goalcraft запускает агентов до 100 раз в неделю.', '现在降级到 Free？Pro 将立即结束：此后 Goalcraft 每周最多启动你的智能体 100 次。', 'ลดเป็น Free ตอนนี้? Pro จะสิ้นสุดทันที: หลังจากนั้น Goalcraft จะเริ่มเอเจนต์ของคุณได้ไม่เกิน 100 ครั้งต่อสัปดาห์'),
   'pricing.current': L('Your plan', 'Ваш тариф', '当前套餐', 'แพ็กเกจของคุณ'),
   'billing.opening': L('Opening Polar…', 'Открываем Polar…', '正在打开 Polar…', 'กำลังเปิด Polar…'),
   'billing.switching': L('Switching to Free…', 'Переходим на Free…', '正在切换到 Free…', 'กำลังเปลี่ยนเป็น Free…'),
@@ -604,12 +608,9 @@ const STRINGS = {
   'pricing.h1': L('Pricing', 'Тарифы', '价格', 'ราคา'),
   'pricing.lead': L('Early-access price: Pro is $9 a month instead of $15, and stays $9 while you keep it.', 'Цена раннего доступа: Pro за $9 в месяц вместо $15, и цена не вырастет, пока вы не отмените подписку.', '早期价格：Pro 每月 $9，原价 $15；只要不取消订阅，价格就一直是 $9。', 'ราคาช่วงเปิดตัว: Pro เดือนละ $9 แทน $15 และคงราคา $9 ตราบที่คุณยังสมัครอยู่'),
   'pricing.forever': L('forever', 'навсегда', '永久', 'ตลอดไป'),
-  'pricing.free1': L('<b>3</b> goal funnels', '<b>3</b> воронки целей', '<b>3</b> 个目标漏斗', 'กรวยเป้าหมาย <b>3</b> อัน'),
-  'pricing.free2': L('<b>3</b> stages in each funnel', '<b>3</b> этапа в каждой воронке', '每个漏斗 <b>3</b> 个阶段', '<b>3</b> ขั้นในแต่ละกรวย'),
-  'pricing.free3': L('<b>1</b> supervisor + <b>4</b> worker agents in each funnel, <b>1</b> per stage', '<b>1</b> супервайзер + <b>4</b> рабочих агента в каждой воронке, <b>1</b> на этапе', '每个漏斗 <b>1</b> 个主管 + <b>4</b> 个工作智能体，每个阶段 <b>1</b> 个', 'ผู้ดูแล <b>1</b> + เอเจนต์ทำงาน <b>4</b> ในแต่ละกรวย ขั้นละ <b>1</b>'),
-  'pricing.pro1': L('<b>10</b> goal funnels', '<b>10</b> воронок целей', '<b>10</b> 个目标漏斗', 'กรวยเป้าหมาย <b>10</b> อัน'),
-  'pricing.pro2': L('<b>5</b> stages in each funnel', '<b>5</b> этапов в каждой воронке', '每个漏斗 <b>5</b> 个阶段', '<b>5</b> ขั้นในแต่ละกรวย'),
-  'pricing.pro3': L('<b>1</b> supervisor + <b>36</b> worker agents in each funnel, up to <b>6</b> per stage', '<b>1</b> супервайзер + <b>36</b> рабочих агентов в каждой воронке, до <b>6</b> на этапе', '每个漏斗 <b>1</b> 个主管 + <b>36</b> 个工作智能体，每个阶段最多 <b>6</b> 个', 'ผู้ดูแล <b>1</b> + เอเจนต์ทำงาน <b>36</b> ในแต่ละกรวย ขั้นละไม่เกิน <b>6</b>'),
+  'pricing.free1': L('<b>100</b> agent runs a week', '<b>100</b> запусков агентов в неделю', '每周 <b>100</b> 次智能体运行', 'เอเจนต์ทำงาน <b>100</b> รอบต่อสัปดาห์'),
+  'pricing.all': L('Any number of goal funnels and agents', 'Любое число воронок целей и агентов', '目标漏斗和智能体数量不限', 'กรวยเป้าหมายและเอเจนต์ไม่จำกัดจำนวน'),
+  'pricing.pro1': L('<b>Unlimited</b> agent runs', 'Запуски агентов <b>без ограничений</b>', '智能体运行<b>不限次数</b>', 'เอเจนต์ทำงาน<b>ไม่จำกัด</b>'),
   'pricing.any': L('Claude, ChatGPT, Gemini and any MCP agent', 'Claude, ChatGPT, Gemini и любой MCP-агент', 'Claude、ChatGPT、Gemini 及任何 MCP 智能体', 'Claude, ChatGPT, Gemini และเอเจนต์ MCP ใดก็ได้'),
   'pricing.live': L('Live dashboard, all nine themes', 'Живая доска, все девять тем', '实时看板，全部九种主题', 'แดชบอร์ดสด ครบทั้งเก้าธีม'),
   'pricing.themes': L('<b>9</b> visual themes', '<b>9</b> визуальных тем', '<b>9</b> 种视觉主题', 'ธีมภาพ <b>9</b> แบบ'),
@@ -618,6 +619,7 @@ const STRINGS = {
   'pricing.early': L('Early access', 'Ранний доступ', '抢先体验', 'ทดลองใช้ก่อนใคร'),
   'pricing.perMonth': L('per month, early-access price', 'в месяц, цена раннего доступа', '每月，早期价格', 'ต่อเดือน ราคาช่วงเปิดตัว'),
   'pricing.getPro': L('Get Pro', 'Подключить Pro', '开通 Pro', 'สมัคร Pro'),
+  'pricing.fine1': L('A run is Goalcraft starting an agent: on its schedule or when you press Run now. Your answers and the agents\' messages go on in a run already started and don\'t count. The week starts on Monday in your time zone.', 'Запуск — это когда Goalcraft запускает агента: по расписанию или по кнопке «Запустить сейчас». Ваши ответы и сообщения агентов продолжают уже начатый запуск и не считаются. Неделя начинается в понедельник по вашему часовому поясу.', '一次运行指 Goalcraft 启动一个智能体：按其计划，或你点击“立即运行”时。你的回答和智能体之间的消息会在已开始的运行中继续，不计入次数。每周从你所在时区的周一开始。', 'หนึ่งรอบคือการที่ Goalcraft เริ่มเอเจนต์: ตามกำหนดเวลา หรือเมื่อคุณกด "เริ่มตอนนี้" คำตอบของคุณและข้อความของเอเจนต์จะต่อในรอบที่เริ่มแล้วและไม่นับ สัปดาห์เริ่มวันจันทร์ตามเขตเวลาของคุณ'),
   'pricing.fine2': L('Payments go through Polar, our merchant of record. Cancel any time in the profile menu: Pro stays until the end of the month you paid for.', 'Оплата проходит через Polar, нашего платёжного партнёра. Отменить можно в любой момент в меню профиля: Pro остаётся до конца оплаченного месяца.', '付款通过我们的销售方 Polar 完成。可随时在个人菜单中取消：Pro 保留到已付费月份结束。', 'ชำระเงินผ่าน Polar ผู้ขายของเรา ยกเลิกได้ทุกเมื่อในเมนูโปรไฟล์: Pro ใช้ได้จนจบเดือนที่จ่ายแล้ว'),
 
   // Privacy

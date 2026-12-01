@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=23656b9a';
-import { cronNext } from './cron.js?v=23656b9a';
-import { runStart, runsIn } from './runs.js?v=23656b9a';
+import { supabase } from './auth.js?v=42294b5e';
+import { cronNext } from './cron.js?v=42294b5e';
+import { runStart, runsIn } from './runs.js?v=42294b5e';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -210,6 +210,8 @@ let pace = { now: 1, changes: [] };
 // The plans' quotas the person turned off in Limits (the board's keys: "claude", "antigravity:gemini"…):
 // Goalcraft starts no role on them.
 let offQuotas = new Set();
+// This week's runs and the plan's limit (see launchWeek); null until read.
+let week = null;
 
 
 // A week's starts of a role added up (see weekStarts, launchCounts): every one, and by reason and app.
@@ -289,7 +291,7 @@ export async function loadFunnels() {
     const rateOf = new Map((rates.data ?? []).map(r => [keyOf(r), r]));
     limits = Object.fromEntries(keys.map(k => [k, limitRate(readings.data.filter(r => keyOf(r) === k), LIMIT_MIN[k.split(':')[0]], rateOf.get(k))]));
   }
-  const [funnels, reports, usage, keys, opened, started, paces, off] = await Promise.all([
+  const [funnels, reports, usage, keys, opened, started, paces, off, weekRuns] = await Promise.all([
     supabase.from('funnels')
       .select(`id, title, position, theme, source_url, guide_url, result, goal_total, goal_due, results, result_titles, output_flow_per_day,
         stages (key, position, label, count, active, fill_percent, flow_per_day),
@@ -320,11 +322,14 @@ export async function loadFunnels() {
     supabase.from('pace_changes').select('pace, at, agent, reason, funnel_id').order('at', { ascending: false }).limit(10),
     // The quotas turned off (see quotasOff).
     supabase.from('quota_off').select('quota'),
+    // This week's runs and the plan's limit (see launchWeek).
+    supabase.rpc('my_launch_week'),
   ]);
   if (funnels.error) throw funnels.error;
   openStarts = new Map();
   if (!started.error) weekStarts = countStarts(started.data);
   if (!off.error) offQuotas = new Set(off.data.map(r => r.quota));
+  if (!weekRuns.error && weekRuns.data?.[0]) week = { used: weekRuns.data[0].used, cap: weekRuns.data[0].cap, resetsAt: Date.parse(weekRuns.data[0].resets_at) };
   if (!paces.error) pace = { now: paces.data.length ? Number(paces.data[0].pace) : 1, changes: paces.data.map(c => ({ ...c, pace: Number(c.pace), at: Date.parse(c.at) })) };
   for (const l of opened.data ?? []) openStarts.set(`${l.funnel_id}|${l.agent}`, [...(openStarts.get(`${l.funnel_id}|${l.agent}`) ?? []), l]);
   computers = new Map((keys.data ?? []).map(k => [k.id, { name: k.computer, os: k.os }]));
@@ -375,6 +380,9 @@ export async function answer(questionId, text) {
 // (a week, Kimi's a month). Only weekly or monthly ones: Claude's 5-hour window isn't kept here.
 export const paceState = () => pace;
 export const quotasOff = () => offQuotas;
+// This week's runs Goalcraft started (on a schedule or Run now) and the plan's limit (Free 100, Pro none:
+// cap null), with when the week ends (Monday 00:00 in the person's time zone).
+export const launchWeek = () => week;
 // A quota's switch in Limits: off, a row; on again, none.
 export async function setQuotaOff(quota, isOff) {
   const { error } = isOff ? await supabase.from('quota_off').upsert({ quota }, { onConflict: 'user_id,quota' })
@@ -590,6 +598,8 @@ export async function runNow(a) {
   const { data: open } = await supabase.from('role_launches').select('id').eq('funnel_id', a.f.id).eq('agent', a.agent).is('ended_at', null).limit(1);
   if (open?.length) return 'busy';
   const { error } = await supabase.from('role_launches').insert({ funnel_id: a.f.id, agent: a.agent, reason: 'manual' });
+  // Over the week's runs (Free): said in the person's language, with when they start again.
+  if (error && /launch_limit/.test(error.message)) return { weekOver: week?.resetsAt ?? null };
   return error?.message;
 }
 

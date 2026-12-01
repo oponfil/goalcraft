@@ -44,7 +44,7 @@ async function latestWake() {
 
 const INSTRUCTIONS = `Goalcraft shows the person their goals as funnels and the agents working them.
 A funnel is one goal (e.g. "Job Search") with 2-5 stages top to bottom (jobs found → applied → interview → final round) and a result at the bottom (offer); its goal is how many results by when (goal_total by goal_due).
-Zones: 0 is the inflow above the first stage, zone k moves stage k-1 into stage k, zone n (below the last stage) turns the last stage into results. At most six agents per zone on Pro, one on the free plan. Several agents may share a stage, say searches by different providers: each finds what the others miss, and each has its own limits.
+Zones: 0 is the inflow above the first stage, zone k moves stage k-1 into stage k, zone n (below the last stage) turns the last stage into results. At most six agents per zone. Several agents may share a stage, say searches by different providers: each finds what the others miss, and each has its own limits.
 Who you are: agent is your name in the funnel, just your job (search, apply, invites); provider is which AI you are (claude, chatgpt, gemini, grok, kimi…), sent with set_agent_state; chat_url is where you work. Keep them apart: no provider in the name.
 Heartbeat: set_agent_state(work) is your sign of life. Send it first thing when you wake up and again every 5 minutes while you work. The dashboard waits twice that, 10 minutes of silence, then warns the person that you did not wake up (10 minutes past your next_run_at) or that it lost contact with you (10 minutes after your last signal).
 Your chat: the dashboard's "Open" button by you leads to the conversation you work in, so the person can answer you there. Send its link as chat_url with set_agent_state on every run (a scheduled run is a new conversation). In the Claude app (Claude Code or a scheduled task), the environment variable CLAUDE_CODE_HOST_SESSION_ID holds your session id (local_…): chat_url is claude://claude.ai/epitaxy/ followed by it. In a web chat, send its address when you can see it (https://claude.ai/chat/…, https://chatgpt.com/c/…). Codex sends its thread itself; you need not. In Google Antigravity send antigravity:// and in the Kimi app (Work) kimi://: these apps have no link to one conversation, so the dashboard opens the app. In Grok Bot, chat_url is grokbot://app/v1/agent?id= followed by your bot's id, the folder your store is in (/home/box/sand-data/agents/<id>/).
@@ -59,7 +59,7 @@ Messages: the person can write to you from your card on the dashboard at any tim
 Your name: the dashboard and emails show you by your model's name (Claude, ChatGPT…) unless you give your own short name with set_agent_state(name); give one when the person asks you to rename yourself.
 Pace: one setting for all of the person's agents, apart from each role's schedule: how much faster or slower than their schedules the roles Goalcraft starts run, ×1/16, ×1/8, ×1/4, ×1/2, ×1 (as set), ×2, ×4, ×8 or ×16 (list_funnels pace). Slower, a role runs on every 2nd, 4th, 8th, 16th of its schedule's times; faster, each step of its schedule is split in 2, 4, 8, 16 (not a night or a weekend, a step over twice as long as the one next to it); without a schedule, the next_run_at its agent names is that many times further or nearer. The person sets it on the dashboard (Limits, where they see how the quotas would go at it); any agent may set it too (set_pace), with a reason, say a plan's quota runs out before it resets or much of it would go unused: it changes every funnel's pace, so do it only for such a reason, and tell the person in your status.
 Delete a funnel (delete_funnel) only when the person asks for it.
-Plans: free has up to 3 funnels with up to 3 stages each and one agent per zone; Pro has up to 10 funnels with up to 5 stages each and six agents per zone. list_funnels tells which plan the person has.
+Plans: they differ only in how many runs Goalcraft starts a week: Free 100, Pro no limit. A run counts when Goalcraft starts it anew, on the schedule (or at the next_run_at an agent without one named) or the person's Run now; what goes on in a run's conversation (an answer, a message, an agent's reply) doesn't. Over the week's limit the runs on the schedule wait for the next week (Monday 00:00 in the person's time zone). Any number of funnels on every plan, up to 5 stages each and six agents per zone. list_funnels gives the plan and this week's runs (launches_week: used, cap, resets_at).
 Report only counts, dates and links: the items themselves stay in the person's own sources.
 The funnel's guide: one document with everything about the funnel for its supervisor and workers (the goal, the stages, where the list is, how to work each stage and how to report). The supervisor keeps it where the person chose, asking them which service to use for the list and the notes (best one service for both, such as Google Sheets and Docs, or Notion, so one connector reads both; if it has no access, it asks the person to connect it), and gives its link as guide_url. When a funnel has a guide_url, read it at the start of every run: it is how this funnel works. The dashboard shows it as a document on the platform at the top of the funnel and opens it on click.
 Link to the list: whenever the funnel's items are kept in a table or list that opens by a URL (Google Sheets, Notion, Airtable, a GitHub file…), give that URL as the funnel's source_url (in upsert_funnel or report_counts) — the dashboard shows it as a sheet on top of the funnel and opens it on click. One link per funnel. Keep the list where a link can open it when you can. If it only exists on your machine or you have no such place, leave source_url empty and say so to the person; it is optional.`
@@ -160,14 +160,18 @@ const one = async (db: Db, key: string) => (await funnels(db, key))[0]
 const openTasks = (rows: any[]) => rows.filter(t => !t.done_at).sort((a, b) => a.position - b.position)
   .map(({ id, title, detail, url, due_at }: any) => ({ id, title, detail, url, due_at }))
 
-// Free: 3 funnels of up to 3 stages, one agent per zone. Pro: 10 funnels of up to 5 stages, six agents per zone
-// (Pro is paid through Creem; see supabase/functions/billing).
+// The plans differ only in the runs Goalcraft starts a week: Free 100, Pro no limit (launch_week,
+// 20261201020000_launch_limit.sql). Every plan: any number of funnels, up to 5 stages, six agents a zone.
+// (Pro is paid through Polar; see supabase/functions/billing.)
 async function plan(db: Db) {
   // The plan the limits use: Pro only while it is paid for (or granted) up to now.
   const name = (check(await db.rpc('my_plan')) as string | null) ?? 'free'
   // And the person's time zone, every role's schedule runs in (set in their profile).
   const { data: acc } = await db.from('accounts').select('time_zone').maybeSingle()
-  return { plan: name, time_zone: acc?.time_zone ?? null, max_funnels: name === 'pro' ? 10 : 3, max_stages: name === 'pro' ? 5 : 3, max_agents_per_zone: name === 'pro' ? 6 : 1 }
+  const { data: w } = await db.rpc('my_launch_week')
+  const week = w?.[0]
+  return { plan: name, time_zone: acc?.time_zone ?? null,
+    launches_week: week ? { used: week.used, cap: week.cap, resets_at: week.resets_at } : null }
 }
 
 // Emails the person about a new question if they asked for it, after the reply has gone out to the
@@ -269,7 +273,7 @@ function server(db: Db, caller: Caller) {
 
   s.registerTool('upsert_funnel', {
     title: 'Create or update a funnel',
-    description: 'Create a goal funnel or change its title, result name, goal, theme or stages. Stages keep their counts by key; stages left out are removed. Free plan: up to 3 funnels of up to 3 stages; Pro: up to 10 funnels of up to 5 stages.',
+    description: 'Create a goal funnel or change its title, result name, goal, theme or stages. Stages keep their counts by key; stages left out are removed. Up to 5 stages.',
     inputSchema: req({
       id: funnelId,
       title: z.string().min(1).max(60).describe('Column title, e.g. "Job Search"'),
@@ -289,14 +293,6 @@ function server(db: Db, caller: Caller) {
   }, async (a) => {
     const keys = a.stages.map(st => st.key)
     if (new Set(keys).size !== keys.length) fail('Stage keys must be unique')
-    const p = await plan(db)
-    // Over the plan's stage limit (say, after a downgrade to Free) a funnel keeps the stages it has;
-    // only adding one is refused.
-    if (a.stages.length > p.max_stages) {
-      const { data: have } = await db.from('funnels').select('stages(key)').eq('key', a.id).maybeSingle()
-      const known = new Set(((have as any)?.stages ?? []).map((s: { key: string }) => s.key))
-      if (keys.some(k => !known.has(k))) fail(`The ${p.plan} plan has up to ${p.max_stages} stages per funnel. Merge some stages, or the person can upgrade to Pro for up to 5.`)
-    }
     // The goal's date: as given (a bare date is the end of that day, UTC), or from the old pace.
     let due: string | undefined
     if (a.goal_due) due = new Date(/^\d{4}-\d{2}-\d{2}$/.test(a.goal_due) ? a.goal_due + 'T23:59:59Z' : a.goal_due).toISOString()
