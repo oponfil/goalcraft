@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-01.3'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-02.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -556,6 +556,14 @@ GEMINI_PRICES = {
 GEMINI_PRICES_FROM = [  # (from this UTC day on, the prices that change)
     ('2026-12-01', {'gemini-4-argon': (4, 20, 0.20), 'gemini-4-carbon': (4, 20, 0.20)}),
 ]
+# The names Antigravity's orchestrators log their calls under, by the model they run on (its
+# GetCascadeModelConfigData: "Orchestrator (Neon)" is gemini-pro-orchestrator-neon, "Orchestrator (Carbon)"
+# gemini-pro-orchestrator), and the worker they "may offload routine steps to": Hydrogen
+# (gemini-flash-worker-agy). Without these an orchestrator's runs had no cost, only their tokens.
+GEMINI_ALIASES = {
+    'gemini-pro-orchestrator-neon': 'gemini-4-neon', 'gemini-pro-orchestrator-argon': 'gemini-4-argon',
+    'gemini-pro-orchestrator': 'gemini-4-carbon', 'gemini-flash-worker': 'gemini-4-hydrogen',
+}
 
 # Moonshot's API prices for Kimi's models, $ per million tokens (input, output, cached input).
 KIMI_PRICES = {'k3': (3, 15, 0.30)}
@@ -1185,7 +1193,8 @@ def gemini_cost(model, u, t=None):
     for since, changed in GEMINI_PRICES_FROM:
         if day >= since:
             table.update(changed)
-    pr = price(model, table)
+    alias = price(model, GEMINI_ALIASES)
+    pr = price(alias or model, table)
     if pr is None:
         return None
     n = lambda field: (u.get(field) or [0])[0]

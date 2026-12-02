@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=411f17bf';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=411f17bf';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=411f17bf';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=411f17bf';
-import { runsIn, runStart } from './runs.js?v=411f17bf';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=3962df80';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=3962df80';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=3962df80';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=3962df80';
+import { runsIn, runStart } from './runs.js?v=3962df80';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -112,12 +112,12 @@ const AG_CLAUDE = /claude|gpt/i;
 // A plan's price a month in $, billed monthly, by app and the plan's name as the wake script sends it,
 // from each one's pricing page on 30.11.2026: claude.com/pricing, chatgpt.com/pricing (ChatGPT Pro has
 // three levels, 100 to 500: "from"), gemini.google/us/subscriptions (Ultra 5× or 20×: "from"),
-// cursor.com/pricing (Grok's plans, Grok Bot from Premium on), kimi.com/membership/pricing (Kimi's API
+// grok.com/pricing (Grok's plans, Grok Bot from Premium on), kimi.com/membership/pricing (Kimi's API
 // calls its first paid plan, Plus, LEVEL_BASIC: Basic). [name shown, price, "from"] where it differs.
 // Checked again with every wake script release (tools/stamp.py warns when the script is newer): the date.
 // The quotas Goalcraft starts roles on (each with its switch in Limits).
 const STARTABLE = new Set(['claude', 'codex', 'antigravity:gemini', 'antigravity:claude-gpt', 'grok']);
-const PLAN_PRICES_CHECKED = '2026-12-01';
+const PLAN_PRICES_CHECKED = '2026-12-02';
 const PLAN_PRICES = {
   claude: { Pro: 20, Max: 100, Ultra: 200, 'Max 5×': ['Max', 100], 'Max 20×': ['Ultra', 200] },
   codex: { Plus: 20, Pro: ['Pro', 100, true] },

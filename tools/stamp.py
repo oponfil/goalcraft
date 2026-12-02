@@ -54,7 +54,7 @@ if not out.exists() or out.read_text() != text:
 checked = re.search(rb"PLAN_PRICES_CHECKED = '([\d-]+)'", (ROOT / 'src' / 'dashboard.js').read_bytes()).group(1).decode()
 if release[:10] > checked:
     print(f'!! wake script {release} is newer than the plans\' prices (checked {checked}): check them on claude.com/pricing, '
-          'chatgpt.com/pricing, gemini.google/us/subscriptions, cursor.com/pricing and kimi.com/membership/pricing, '
+          'chatgpt.com/pricing, gemini.google/us/subscriptions, grok.com/pricing and kimi.com/membership/pricing, '
           'then update PLAN_PRICES and PLAN_PRICES_CHECKED in src/dashboard.js')
 # The same version for the dashboard, which shows whether each computer's script is up to date.
 site = ROOT / 'wake' / 'release.json'
