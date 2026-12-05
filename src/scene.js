@@ -1,7 +1,7 @@
-import { agentInfo, plural } from './data.js?v=a50b63ff';
-import { drawStanding, drawLying, drawBoss, drawBossLying, drawSitting, drawBossSitting, drawPause, drawSpyglass, collectLogos, drawLogos, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, drawHammer, drawSword, drawRollingPin, drawBubble, BUBBLE_STEP, HEAD_TOP, BOSS_TOP, line, P, MINER_H } from './sprites.js?v=a50b63ff';
-import { themeOf } from './themes.js?v=a50b63ff';
-import { t as tr, lang, fmtDuration, flowUnit } from './i18n.js?v=a50b63ff';
+import { agentInfo, plural } from './data.js?v=08880aaa';
+import { drawStanding, drawLying, drawBoss, drawBossLying, drawSitting, drawBossSitting, drawPause, drawSpyglass, collectLogos, drawLogos, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, drawHammer, drawSword, drawRollingPin, drawBubble, BUBBLE_STEP, HEAD_TOP, BOSS_TOP, line, P, MINER_H } from './sprites.js?v=08880aaa';
+import { themeOf } from './themes.js?v=08880aaa';
+import { t as tr, lang, fmtDuration, flowUnit } from './i18n.js?v=08880aaa';
 
 // Logical (pixel-art) layout of one funnel column. Funnels have 2-5 tanks with a mining zone above
 // each tank and one more below the last (the output zone, where results come out into flasks).

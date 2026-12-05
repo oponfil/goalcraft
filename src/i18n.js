@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=a50b63ff';
-import vi from './lang/vi.js?v=a50b63ff';
-import ja from './lang/ja.js?v=a50b63ff';
-import pt from './lang/pt.js?v=a50b63ff';
-import tr from './lang/tr.js?v=a50b63ff';
-import ko from './lang/ko.js?v=a50b63ff';
+import es from './lang/es.js?v=08880aaa';
+import vi from './lang/vi.js?v=08880aaa';
+import ja from './lang/ja.js?v=08880aaa';
+import pt from './lang/pt.js?v=08880aaa';
+import tr from './lang/tr.js?v=08880aaa';
+import ko from './lang/ko.js?v=08880aaa';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -561,7 +561,7 @@ const STRINGS = {
     (pc) => `Приложение${pc ? ` на компьютере ${pc}` : ''} запустили, но агент за 10 минут не сообщил, что работает; Goalcraft перешёл к следующему исполнителю.`),
   'launch.failed': L('failed to start', 'не запустился'),
   'launch.skipped': L('skipped', 'пропущен'),
-  'launch.skippedTip': L('No computer took this start before the role's next time came (asleep or off), so it was skipped: the schedule doesn't queue missed times.',
+  'launch.skippedTip': L('No computer took this start before the role’s next time came (asleep or off), so it was skipped: the schedule doesn’t queue missed times.',
     'Ни один компьютер не взял этот запуск до следующего времени по расписанию (спал или был выключен), и он пропущен: пропущенное время расписание не копит.'),
   'launch.skippedBusyTip': L('The role was still running at this time, so this start was skipped: the next run reads all there is.',
     'В это время роль ещё работала, и запуск пропущен: следующий запуск прочитает всё, что накопилось.'),

@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=a50b63ff';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=a50b63ff';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=a50b63ff';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=a50b63ff';
-import { runsIn, runStart } from './runs.js?v=a50b63ff';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=08880aaa';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=08880aaa';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=08880aaa';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=08880aaa';
+import { runsIn, runStart } from './runs.js?v=08880aaa';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
