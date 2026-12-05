@@ -261,22 +261,33 @@ export async function dispatch(admin: any, user: string, key: Row) {
     }
     // Paused: nothing starts it but the person's Run now.
     const paused = p?.state === 'pause'
-    const queued = starts.find((l: Row) => !l.claimed_at)
+    let queued = starts.find((l: Row) => !l.claimed_at)
     // Due now: the schedule's last time (not before the role was set up or last changed), the time the
-    // agent named (without a schedule), a message or an answer. The schedule's starts queue up behind a
-    // run that takes longer than its step (each its turn, one run at a time; at most every 10 minutes);
-    // a message or an answer waits only when nothing does (the next run reads it anyway).
+    // agent named (without a schedule), a message or an answer (at most every 10 minutes on the schedule).
+    // The schedule doesn't queue: a time missed is missed. A start still waiting when the next time comes
+    // (its computer asleep) is skipped, and a time that comes while the role still runs is skipped too; the
+    // next run reads all there is anyway. Each hour's start queued up while DESKTOP-BSN8FMA slept, and woken
+    // it ran them one after another, a minute apart, each finding nothing new (search in job-search,
+    // 5.12.2026: 56 runs, about $40). A message or an answer waits only when nothing does.
     let due: { reason: string, at: number } | null = null
-    // One waiting start on the schedule at most: the times it missed (its computer asleep) are one start,
-    // not one each. Each hour's queued up while DESKTOP-BSN8FMA slept, and woken it ran them one after
-    // another, a minute apart, each finding nothing new (search in job-search, 5.12.2026: 56 runs, about $40).
-    const schedQueued = starts.some((l: Row) => !l.claimed_at && l.reason === 'schedule')
+    const running = starts.some((l: Row) => l.claimed_at) || (p && (p.state === 'work' || p.state === 'ask') && now - Date.parse(p.updated_at) < SILENT)
     if (!paused) {
-      if (scheduled && !schedQueued) {
+      if (scheduled) {
         // At the pace (see _shared/pace.ts): its time due by now, if it hasn't run at it.
         const prev = pacedDue(role.schedule, role.time_zone, pace, now, lastAt)
         if (prev != null && prev > Date.parse(role.updated_at) && (lastAt == null || lastAt < prev)
-          && (lastAt == null || prev - lastAt >= MIN_GAP_MS)) due = { reason: 'schedule', at: prev }
+          && (lastAt == null || prev - lastAt >= MIN_GAP_MS)) {
+          for (const l of starts.filter((l: Row) => !l.claimed_at && l.reason === 'schedule')) await end(l, 'skipped', 'missed: its next time came before a computer took it')
+          queued = starts.find((l: Row) => !l.claimed_at)
+          if (!running) due = { reason: 'schedule', at: prev }
+          else if (weekLeft > 0) {
+            // The time is passed (a start ended as it is added: it doesn't count against the week), so the
+            // role doesn't start at it once its run is over.
+            const { error } = await admin.from('role_launches').insert({ funnel_id: role.funnel_id, agent: role.agent, user_id: user, reason: 'schedule',
+              due_at: iso(prev), ended_at: iso(now), outcome: 'skipped', note: 'missed: the role was still running' })
+            if (!error) lastAt = prev
+          }
+        }
       } else if (!queued && p?.state === 'sleep' && p.next_run_at && Date.parse(p.next_run_at) <= now) {
         if (lastAt == null || lastAt < Date.parse(p.next_run_at)) due = { reason: 'schedule', at: Date.parse(p.next_run_at) }
       }
