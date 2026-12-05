@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-02.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-05.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -807,7 +807,10 @@ def report_limit(key, show=False):
         log(f'limit: could not read it: {e}')
         return False
     week, session = u.get('seven_day') or {}, u.get('five_hour') or {}
-    if week.get('utilization') is None:
+    # The percent to a tenth (utilization_precise, 17.4) where the answer has it: utilization is that
+    # rounded up to a whole one (18), and at a few percent into the week that's a fifth off the $ rate.
+    pct = lambda w: w.get('utilization_precise') if w.get('utilization_precise') is not None else w.get('utilization')
+    if pct(week) is None:
         log('limit: no weekly limit in the answer')
         return False
     now = time.time()
@@ -823,11 +826,11 @@ def report_limit(key, show=False):
             window = state.get('claude_window_cost', 0.0) + cost
         else:
             window = local_claude_cost(resets - 7 * 86400, now)
-    row = {'app': 'claude', 'at': iso(now), 'week_percent': week['utilization'], 'week_resets_at': week.get('resets_at'),
-           'session_percent': session.get('utilization'), 'session_resets_at': session.get('resets_at'), 'cost_usd': cost,
+    row = {'app': 'claude', 'at': iso(now), 'week_percent': pct(week), 'week_resets_at': week.get('resets_at'),
+           'session_percent': pct(session), 'session_resets_at': session.get('resets_at'), 'cost_usd': cost,
            **({'window_cost_usd': round(window, 4)} if window is not None else {}), 'plan': claude_plan()}
     if show:
-        print(f'Claude: week {week["utilization"]}% (resets {week.get("resets_at")}), 5 hours {session.get("utilization")}%'
+        print(f'Claude: week {pct(week)}% (resets {week.get("resets_at")}), 5 hours {pct(session)}%'
               + (f', local sessions since the last reading ≈${cost:.2f}' if cost is not None else '')
               + (f', since the week began ≈${window:.2f}' if window is not None else ''))
     body = json.dumps({'limits': [row]}).encode()
