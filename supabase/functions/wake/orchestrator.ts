@@ -233,7 +233,9 @@ export async function dispatch(admin: any, user: string, key: Row) {
           chat_url: l.chat_url ?? null, chat_computer: l.chat_computer ?? null, skip_executors: skipAfter(l) }).select('*').single()
         if (again) starts.push(again)
       } else if (l.started_at && (!p || now - Date.parse(p.updated_at) > SILENT || p.state !== 'work' && p.state !== 'ask' && saidSince(p, l))) {
-        await end(l, p && (p.state === 'sleep' || p.state === 'pause') && saidSince(p, l) ? 'done' : 'silent')
+        // A run that ended on a question (Antigravity's agentapi says nothing of its end: the role asks and
+        // stays asking) ended as it should, not silent (search in job-search, 5.12.2026).
+        await end(l, p && (p.state === 'sleep' || p.state === 'pause' || p.state === 'ask') && saidSince(p, l) ? 'done' : 'silent')
       }
     }
     const scheduled = role.schedule && role.schedule_on
@@ -265,8 +267,12 @@ export async function dispatch(admin: any, user: string, key: Row) {
     // run that takes longer than its step (each its turn, one run at a time; at most every 10 minutes);
     // a message or an answer waits only when nothing does (the next run reads it anyway).
     let due: { reason: string, at: number } | null = null
+    // One waiting start on the schedule at most: the times it missed (its computer asleep) are one start,
+    // not one each. Each hour's queued up while DESKTOP-BSN8FMA slept, and woken it ran them one after
+    // another, a minute apart, each finding nothing new (search in job-search, 5.12.2026: 56 runs, about $40).
+    const schedQueued = starts.some((l: Row) => !l.claimed_at && l.reason === 'schedule')
     if (!paused) {
-      if (scheduled) {
+      if (scheduled && !schedQueued) {
         // At the pace (see _shared/pace.ts): its time due by now, if it hasn't run at it.
         const prev = pacedDue(role.schedule, role.time_zone, pace, now, lastAt)
         if (prev != null && prev > Date.parse(role.updated_at) && (lastAt == null || lastAt < prev)
