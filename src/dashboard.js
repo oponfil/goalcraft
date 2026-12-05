@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=4ea74b42';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=4ea74b42';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=4ea74b42';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=4ea74b42';
-import { runsIn, runStart } from './runs.js?v=4ea74b42';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=a50b63ff';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=a50b63ff';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=a50b63ff';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=a50b63ff';
+import { runsIn, runStart } from './runs.js?v=a50b63ff';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1876,7 +1876,7 @@ export function mountDashboard(funnels, opts = {}) {
         // Each run at API prices; hovering one shows its tokens by kind.
         list.innerHTML = (rows.length ? rows.map(r => {
           // A scheduled run with the short ones after it (answers to messages): their time added up.
-          const took = r.ended_at ? fmtDuration(r.took ?? (Date.parse(r.ended_at) - Date.parse(r.started_at)) / 1000) : t('board.runNow');
+          const took = r.skipped ? '' : r.ended_at ? fmtDuration(r.took ?? (Date.parse(r.ended_at) - Date.parse(r.started_at)) / 1000) : t('board.runNow');
           const tookTip = r.parts > 1 ? ` data-tip="${esc(t('board.runParts', r.parts))}"` : '';
           // A run says only how it ended: a supervisor's run, what it found (its final word, the summary on
           // hover); a worker's, what it added. A run Goalcraft started that went silent or did not start
@@ -1884,7 +1884,10 @@ export function mountDashboard(funnels, opts = {}) {
           const end = r.launch?.outcome, bad = end === 'silent' ? t('launch.silent') : end === 'not_started' ? t('launch.notStarted') : end === 'failed' ? t('launch.failed') : '';
           const badTip = [end === 'silent' ? t('launch.silentTip', r.launch?.computer) : end === 'not_started' ? t('launch.notStartedTip', r.launch?.computer) : '',
             !a.sup && r.added ? t('launch.addedBefore', `+${fmtCount(r.added)} ${plural(r.added, r.zone < st.length ? st[r.zone].forms : a.f.result)}`) : ''].filter(Boolean).join('\n');
-          const found = bad ? `<span class="run-bad"${badTip ? ` data-tip="${esc(badTip)}"` : ''}>⚠ ${esc(bad)}</span>`
+          // A start Goalcraft skipped (the schedule doesn't queue): "skipped", in grey, why on hover.
+          const skipTip = r.skipped ? t(/still running/.test(r.launch?.note ?? '') ? 'launch.skippedBusyTip' : /pause/.test(r.launch?.note ?? '') ? 'launch.skippedPauseTip' : 'launch.skippedTip') : '';
+          const found = r.skipped ? `<span class="run-skip" data-tip="${esc(skipTip)}">${esc(t('launch.skipped'))}</span>`
+            : bad ? `<span class="run-bad"${badTip ? ` data-tip="${esc(badTip)}"` : ''}>⚠ ${esc(bad)}</span>`
             : a.sup ? (r.status ? supStatus(r.status, r.summary) : '')
             : `<span${r.summary ? ` data-tip="${esc(r.summary)}"` : ''}><b class="run">+${fmtCount(r.added)}</b> ${esc(plural(r.added, r.zone < st.length ? st[r.zone].forms : a.f.result))}</span>`;
           const ru = r.usage;

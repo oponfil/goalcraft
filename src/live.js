@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=4ea74b42';
-import { cronNext } from './cron.js?v=4ea74b42';
-import { runStart, runsIn } from './runs.js?v=4ea74b42';
+import { supabase } from './auth.js?v=a50b63ff';
+import { cronNext } from './cron.js?v=a50b63ff';
+import { runStart, runsIn } from './runs.js?v=a50b63ff';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -488,7 +488,13 @@ export async function runs(a) {
     .eq('funnel_id', a.f.id).eq('agent', a.agent).gte('started_at', week)
     .order('started_at', { ascending: false }));
   if (error) throw error;
-  if (!data.length) return data;
+  // The starts Goalcraft skipped (the schedule doesn't queue: a time its computer didn't take before the
+  // next one, or that came while the role still ran, or on pause): each a row of its own at its time.
+  const { data: skips } = await supabase.from('role_launches').select('due_at, reason, note, computer')
+    .eq('funnel_id', a.f.id).eq('agent', a.agent).eq('outcome', 'skipped').gte('due_at', week).order('due_at', { ascending: false });
+  const skipped = (skips ?? []).map(l => ({ started_at: l.due_at, ended_at: l.due_at, skipped: true, members: [],
+    launch: { reason: l.reason, outcome: 'skipped', note: l.note, computer: l.computer } }));
+  if (!data.length) return skipped;
   // One run is a start that is a run of its own (see runStart: on the schedule, Run now; without a
   // schedule, a message too) and what came back to it: the short starts for the person's answer to its
   // question or another agent's reply to what it wrote, the messages until the next run of a role on a
@@ -529,6 +535,8 @@ export async function runs(a) {
   // Each run's tokens: every stretch the wake script counted goes to the one of its parts it overlaps
   // most (a few minutes' slack for the agent's first and last signal), so to the run that part is in.
   const from = data[data.length - 1].started_at;
+  data.push(...skipped);
+  data.sort((x, y) => Date.parse(y.started_at) - Date.parse(x.started_at));
   const parts = data.flatMap((r, i) => r.members.map(m => [m, i]));
   const bare = ({ members, ...r }) => r;
   const { data: usedRows } = await all(() => supabase.from('agent_usage').select('app, model, started_at, ended_at, tokens, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, limit_used, limit_percent, limit_window_minutes')
