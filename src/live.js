@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=7681f90b';
-import { cronNext } from './cron.js?v=7681f90b';
-import { runStart, runsIn } from './runs.js?v=7681f90b';
+import { supabase } from './auth.js?v=4ea74b42';
+import { cronNext } from './cron.js?v=4ea74b42';
+import { runStart, runsIn } from './runs.js?v=4ea74b42';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -255,8 +255,10 @@ function limitRate(rows, min = { usd: Infinity, pct: Infinity }, server = null) 
   // With the cost since the window began (Antigravity, Kimi, and Claude from script 2026-11-29.2): the
   // used percent over every computer's cost, worked out on the server (limit_rates). The board took one
   // computer's: two read the Gemini quota, and the one with $1.63 of runs there set the rate at 46% a $
-  // where it was 0.96%, every other ten minutes, and the forecast to 121%.
-  const windowRate = server?.per_dollar != null && Number(server.week_percent) >= min.pct ? Number(server.per_dollar) : null;
+  // where it was 0.96%, every other ten minutes, and the forecast to 121%. Claude's is its week's dearest
+  // long stretch, or an earlier week's (rate_from stretch, earlier): good however little of this week is used.
+  const windowRate = server?.per_dollar != null && (['stretch', 'earlier'].includes(server.rate_from) || Number(server.week_percent) >= min.pct)
+    ? Number(server.per_dollar) : null;
   // Used now: its newest reading, as the orchestrator chooses by (limit_latest) and limit_rates counts. It
   // was the most of the last half hour's, against an app answering with an old figure (Antigravity did
   // before the script asked it to refresh, 19.11.2026): a limit reset within its week showed its old
@@ -283,7 +285,7 @@ export async function loadFunnels() {
     all(() => supabase.from('limit_readings').select('app, quota, at, week_percent, week_resets_at, cost_usd, plan')
       .gte('at', new Date(now - 8 * DAY).toISOString()).order('at').order('app').order('quota')),
     // Each quota's rate a $, from all the computers' readings together (see limitRate).
-    supabase.from('limit_rates').select('app, quota, week_percent, per_dollar'),
+    supabase.from('limit_rates').select('app, quota, week_percent, per_dollar, rate_from'),
   ]);
   if (!readings.error) {
     const keyOf = r => (r.quota ? `${r.app}:${r.quota}` : r.app);
