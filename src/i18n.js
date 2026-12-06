@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=52dac3be';
-import vi from './lang/vi.js?v=52dac3be';
-import ja from './lang/ja.js?v=52dac3be';
-import pt from './lang/pt.js?v=52dac3be';
-import tr from './lang/tr.js?v=52dac3be';
-import ko from './lang/ko.js?v=52dac3be';
+import es from './lang/es.js?v=70df68fd';
+import vi from './lang/vi.js?v=70df68fd';
+import ja from './lang/ja.js?v=70df68fd';
+import pt from './lang/pt.js?v=70df68fd';
+import tr from './lang/tr.js?v=70df68fd';
+import ko from './lang/ko.js?v=70df68fd';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -600,6 +600,21 @@ const STRINGS = {
   'board.goalNoDate': L((total) => `goal: +${total}`, (total) => `цель: +${total}`, (total) => `目标：+${total}`, (total) => `เป้าหมาย: +${total}`),
   'board.next': L((eta) => `next ${eta}`, (eta) => `следующий ${eta}`, (eta) => `下一个 ${eta}`, (eta) => `ถัดไป ${eta}`),
 
+  // Voice input on the board (Pro)
+  'voice.start': L('Dictate', 'Надиктовать', '语音输入', 'พูดแทนพิมพ์'),
+  'voice.stop': L('Stop recording', 'Закончить запись', '停止录音', 'หยุดบันทึก'),
+  'voice.tip': L('Dictate instead of typing (Pro): press, speak, press again', 'Надиктовать вместо набора (Pro): нажмите, говорите, нажмите ещё раз', '用语音代替打字（Pro）：按下、说话、再按一次', 'พูดแทนการพิมพ์ (Pro): กด พูด แล้วกดอีกครั้ง'),
+  'voice.pro': L('Voice input is part of Pro.', 'Голосовой ввод доступен в Pro.', '语音输入是 Pro 功能。', 'การป้อนด้วยเสียงมีใน Pro'),
+  'voice.getPro': L('Get Pro', 'Подключить Pro', '开通 Pro', 'สมัคร Pro'),
+  'voice.asking': L('Allow the microphone in the browser’s window…', 'Разрешите микрофон в окне браузера…', '请在浏览器弹窗中允许使用麦克风…', 'อนุญาตไมโครโฟนในหน้าต่างของเบราว์เซอร์…'),
+  'voice.recording': L('Listening… Press the microphone again when you’re done.', 'Слушаю… Нажмите на микрофон ещё раз, когда закончите.', '正在听… 说完后再按一次麦克风。', 'กำลังฟัง… พูดจบแล้วกดไมโครโฟนอีกครั้ง'),
+  'voice.writing': L('Writing it down…', 'Распознаю…', '正在识别…', 'กำลังถอดความ…'),
+  'voice.noMic': L('No microphone: the browser has no access to one. Allow it in the site settings.', 'Нет доступа к микрофону. Разрешите его в настройках сайта в браузере.', '无法使用麦克风。请在浏览器的网站设置中允许。', 'เข้าถึงไมโครโฟนไม่ได้ อนุญาตในการตั้งค่าเว็บไซต์ของเบราว์เซอร์'),
+  'voice.silent': L('The recording is silent: the browser may be listening to another microphone.', 'Запись беззвучная: возможно, браузер слушает другой микрофон.', '录音没有声音：浏览器可能在使用另一个麦克风。', 'ไม่มีเสียงในการบันทึก: เบราว์เซอร์อาจใช้ไมโครโฟนอื่น'),
+  'voice.nothingHeard': L('No speech heard. Try again a little closer to the microphone.', 'Речь не распознана. Попробуйте ещё раз ближе к микрофону.', '没有听到说话。请靠近麦克风再试一次。', 'ไม่ได้ยินเสียงพูด ลองใหม่โดยอยู่ใกล้ไมโครโฟนขึ้น'),
+  'voice.failed': L('Couldn’t write the speech down. Try again in a minute.', 'Не удалось распознать речь. Попробуйте через минуту.', '无法识别语音。请稍后再试。', 'ถอดความไม่สำเร็จ ลองใหม่ในอีกสักครู่'),
+  'voice.signIn': L('Sign in again to dictate.', 'Войдите снова, чтобы диктовать.', '请重新登录后再使用语音输入。', 'เข้าสู่ระบบอีกครั้งเพื่อใช้เสียง'),
+
   // Pricing
   'pricing.canceled': L((d) => `Subscription cancelled. Pro until ${d}, then Free.`, (d) => `Подписка отменена. Pro до ${d}, потом Free.`, (d) => `订阅已取消。Pro 有效至 ${d}，之后转为 Free。`, (d) => `ยกเลิกการสมัครแล้ว ใช้ Pro ได้ถึง ${d} จากนั้นเป็น Free`),
   'pricing.downgrade': L('Downgrade to Free', 'Перейти на Free', '降级到 Free', 'ลดเป็น Free'),
@@ -621,6 +636,7 @@ const STRINGS = {
   'pricing.live': L('Live dashboard, all nine themes', 'Живая доска, все девять тем', '实时看板，全部九种主题', 'แดชบอร์ดสด ครบทั้งเก้าธีม'),
   'pricing.themes': L('<b>9</b> visual themes', '<b>9</b> визуальных тем', '<b>9</b> 种视觉主题', 'ธีมภาพ <b>9</b> แบบ'),
   'pricing.answer': L('Answer your agents from the dashboard', 'Отвечайте агентам прямо с доски', '直接在看板上回复智能体', 'ตอบเอเจนต์ได้จากแดชบอร์ด'),
+  'pricing.voice': L('Voice input for answers and messages', 'Голосовой ввод ответов и сообщений', '用语音输入回复和消息', 'ป้อนคำตอบและข้อความด้วยเสียง'),
   'pricing.startFree': L('Start free', 'Начать бесплатно', '免费开始', 'เริ่มใช้ฟรี'),
   'pricing.early': L('Early access', 'Ранний доступ', '抢先体验', 'ทดลองใช้ก่อนใคร'),
   'pricing.perMonth': L('per month, early-access price', 'в месяц, цена раннего доступа', '每月，早期价格', 'ต่อเดือน ราคาช่วงเปิดตัว'),
@@ -630,7 +646,7 @@ const STRINGS = {
 
   // Privacy
   'privacy.h1': L('Privacy', 'Конфиденциальность', '隐私', 'ความเป็นส่วนตัว'),
-  'privacy.updated': L('Last updated: 26 October 2026', 'Обновлено: 26 октября 2026', '最后更新：2026 年 10 月 26 日', 'อัปเดตล่าสุด: 26 ตุลาคม 2026'),
+  'privacy.updated': L('Last updated: 6 December 2026', 'Обновлено: 6 декабря 2026', '最后更新：2026 年 12 月 6 日', 'อัปเดตล่าสุด: 6 ธันวาคม 2026'),
   'privacy.h.store': L('What we store', 'Что мы храним', '我们存储什么', 'เราเก็บอะไรบ้าง'),
   'privacy.store': L(
     'When you sign in with Google or an email link, we store your email address and a user ID. With Google we also receive your name and profile picture; we do not use them for anything else. When your agents connect, we store what they report: your funnels with their stages, counts, results and goals, the agents’ states and runs (what each run added, with a short summary), and the tasks they leave for you. If you run the wake script, also each run’s tokens and cost and how much of your AI plans’ limits is used.',
@@ -667,6 +683,8 @@ const STRINGS = {
     'Goalcraft ขอจาก Google เพียงอีเมลและโปรไฟล์พื้นฐาน การใช้ข้อมูลที่ได้รับจาก Google API เป็นไปตาม <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a> รวมถึงข้อกำหนด Limited Use'),
   'privacy.h.pay': L('Payments', 'Оплата', '付款', 'การชำระเงิน'),
   'privacy.pay': L('If you buy Pro, Polar processes the payment as our merchant of record. We receive only your Polar customer ID and the state of your subscription, never your card details.', 'Если вы покупаете Pro, оплату проводит Polar, наш платёжный партнёр. Мы получаем только ваш номер клиента в Polar и состояние подписки, данные карты нам не передаются.', '如果你购买 Pro，付款由我们的销售方 Polar 处理。我们只会收到你在 Polar 的客户编号和订阅状态，不会收到银行卡信息。', 'หากคุณซื้อ Pro การชำระเงินจะดำเนินการโดย Polar ผู้ขายของเรา เราได้รับเพียงรหัสลูกค้า Polar และสถานะการสมัครของคุณ ไม่เคยได้รับข้อมูลบัตร'),
+  'privacy.h.voice': L('Voice input', 'Голосовой ввод', '语音输入', 'การป้อนด้วยเสียง'),
+  'privacy.voice': L('If you dictate an answer or a message (Pro), the recording is sent through OpenRouter to a speech recognition model, which writes it down. We do not store the recording: only the text you then send is kept, like any answer or message.', 'Если вы диктуете ответ или сообщение (Pro), запись отправляется через OpenRouter в модель распознавания речи, которая переводит её в текст. Саму запись мы не храним: сохраняется только текст, который вы затем отправите, как любой ответ или сообщение.', '如果你用语音输入回复或消息（Pro），录音会通过 OpenRouter 发送给语音识别模型转成文字。我们不保存录音，只保存你随后发送的文字，与其他回复或消息相同。', 'หากคุณพูดคำตอบหรือข้อความ (Pro) เสียงที่บันทึกจะถูกส่งผ่าน OpenRouter ไปยังโมเดลรู้จำเสียงเพื่อถอดเป็นข้อความ เราไม่เก็บเสียงที่บันทึก เก็บเพียงข้อความที่คุณส่งต่อมา เช่นเดียวกับคำตอบหรือข้อความอื่น'),
   'privacy.h.delete': L('Deleting your data', 'Удаление данных', '删除你的数据', 'การลบข้อมูลของคุณ'),
   'privacy.delete': L(
     'Write to <a href="mailto:support@goalcraft.ai">support@goalcraft.ai</a> and we will delete your account and everything your agents reported.',

@@ -186,6 +186,12 @@ button.btn { background: none; font: inherit; cursor: pointer; }
 #pop .ask-buttons { display: flex; gap: 8px; margin-bottom: 4px; }
 #pop .ask-buttons .btn { white-space: nowrap; flex: none; }
 #pop .ask-buttons a.btn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Voice input beside Send: red and pulsing while it records, turning while the speech is written down. */
+#pop .ask-buttons .btn.mic { display: inline-flex; align-items: center; justify-content: center; padding-left: 8px; padding-right: 8px; color: var(--text); }
+#pop .ask-buttons .btn.mic.recording { color: #E5484D; border-color: #E5484D; animation: mic-pulse 1.2s ease-in-out infinite; }
+#pop .ask-buttons .btn.mic.busy svg { animation: spin 1s linear infinite; }
+@keyframes mic-pulse { 50% { box-shadow: 0 0 0 4px rgba(229, 72, 77, 0.25); } }
+.pop-msg a { color: inherit; text-decoration: underline; }
 #pop .history { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
 #pop details.runs { font-size: 13px; }
 #pop details.runs summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; color: var(--muted); list-style: none; }

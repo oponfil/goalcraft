@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=52dac3be';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=52dac3be';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=52dac3be';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=52dac3be';
-import { runsIn, runStart } from './runs.js?v=52dac3be';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=70df68fd';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=70df68fd';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=70df68fd';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=70df68fd';
+import { runsIn, runStart } from './runs.js?v=70df68fd';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -157,6 +157,8 @@ function openApp(e) {
 // opts.clock(scene): text for the right corner of the header.
 // opts.onAnswer(questionId, text): the person answered one of an agent's questions (live only).
 // opts.onCloseReplies(ids): the person closed the agent's replies to their answers (live only).
+// opts.dictate(wav, lang) → { text } | { error }: voice input, the speech written down (live only, Pro);
+// opts.voicePro() → whether the person is on Pro now; opts.pricingUrl: where Pro is had.
 // opts.onCardClosed(): a card was closed; data that came while it was open can be shown now.
 // The shortest time between two starts of a cron, in minutes, from its minute field (a role runs at
 // most every 10 minutes): its minutes in an hour, and the next hour's first after the last.
@@ -1376,7 +1378,7 @@ export function mountDashboard(funnels, opts = {}) {
     const askHtml = (q, i) => `<details class="ask-item"${i ? '' : ' open'}><summary><span class="fold-title">❓ ${esc(t('board.question', several ? i + 1 : 0))}</span></summary>`
       + `<div class="ask" data-qid="${esc(q.id)}"><p class="ask-text">${esc(q.question)}</p>${opts.onAnswer
       ? `<textarea class="answer" rows="2" maxlength="2000" placeholder="${esc(t('board.answer'))}"></textarea>
-        <div class="ask-buttons"><button class="btn primary send" style="${paint}" data-tip="${esc(t('board.sendAnswerTip'))}">${esc(t('board.send'))}</button>${chatIcon(a, q.chat || a.chat, q.chat ? q.run : a.chatRun, q.computer ?? elsewhere(a)) || openBtn(q.chat || web, q.computer)}</div>
+        <div class="ask-buttons"><button class="btn primary send" style="${paint}" data-tip="${esc(t('board.sendAnswerTip'))}">${esc(t('board.send'))}</button>${micHtml()}${chatIcon(a, q.chat || a.chat, q.chat ? q.run : a.chatRun, q.computer ?? elsewhere(a)) || openBtn(q.chat || web, q.computer)}</div>
         <div class="pop-msg"></div>` : ''}</div></details>`;
     // Asleep, it takes the answers only on its next run: when that is.
     const left = scene.sleepLeft(a), takes = a.state === 'sleep' && !missed && left > 0 ? `<p class="pop-note">${esc(t('board.nextRun', fmtDuration(left)))}</p>` : '';
@@ -1394,7 +1396,7 @@ export function mountDashboard(funnels, opts = {}) {
     // it waits for, so the form (and Run now in it) shows once the last question is answered.
     const asking = !!a.questions?.length;
     const write = opts.onMessage ? `<div class="write"${asking ? ' hidden' : ''}><textarea class="message" rows="2" maxlength="2000" placeholder="${esc(t('board.message', named))}"></textarea>
-        <div class="ask-buttons"><button class="btn primary send-message" style="${paint}" data-tip="${esc(t('board.sendMessageTip'))}">${esc(t('board.sendMessage'))}</button>${chatIcon(a, a.chat, a.chatRun, elsewhere(a)) || (chat ? openBtnHtml(chat, web, info, (opts.live ? whereTip(a.chat, info, inAntigravity) : ''), opts.live && elsewhere(a)) : '')}${opts.onRunNow ? runNowHtml(a) : ''}</div>
+        <div class="ask-buttons"><button class="btn primary send-message" style="${paint}" data-tip="${esc(t('board.sendMessageTip'))}">${esc(t('board.sendMessage'))}</button>${micHtml()}${chatIcon(a, a.chat, a.chatRun, elsewhere(a)) || (chat ? openBtnHtml(chat, web, info, (opts.live ? whereTip(a.chat, info, inAntigravity) : ''), opts.live && elsewhere(a)) : '')}${opts.onRunNow ? runNowHtml(a) : ''}</div>
         <div class="pop-msg"></div></div>`
       : asking ? '' : chatIcon(a, a.chat, a.chatRun, elsewhere(a)) || (chat ? openBtnHtml(chat, web, info, (opts.live ? whereTip(a.chat, info, inAntigravity) : ''), opts.live && elsewhere(a)) : '');
     return `<div class="pop-title" data-state="${agentState(a)}">${agentTitle(a, named)}</div>
@@ -1910,10 +1912,105 @@ export function mountDashboard(funnels, opts = {}) {
     });
   }
 
+  // Voice input, for Pro: beside Send, a microphone records until it is pressed again (or Send is), then a
+  // speech model writes it after what the box holds (supabase/functions/speech). On Free it says it is
+  // Pro's. Not in the demo, and not where the browser can't record.
+  function micHtml() {
+    if (!opts.dictate || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return '';
+    return `<button class="btn mic" type="button" aria-label="${esc(t('voice.start'))}" data-tip="${esc(t('voice.tip'))}">`
+      + '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>';
+  }
+  // A recording as WAV, mono 16-bit at 16 kHz (what the speech models listen at; browsers record webm or
+  // mp4, which Whisper through OpenRouter doesn't take), without the silence at its ends (on silence
+  // Whisper makes words up), and its loudest sample: a silent one means the browser hears another
+  // microphone. As Karabas does it.
+  const VOICE_RATE = 16000, VOICE_SILENCE = 0.02;
+  async function toWav(recording) {
+    const context = new AudioContext();
+    const decoded = await context.decodeAudioData(await recording.arrayBuffer()).finally(() => context.close());
+    const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * VOICE_RATE), VOICE_RATE);
+    const source = offline.createBufferSource();
+    source.buffer = decoded; source.connect(offline.destination); source.start();
+    const rendered = (await offline.startRendering()).getChannelData(0);
+    const peak = rendered.reduce((loudest, s) => Math.max(loudest, Math.abs(s)), 0);
+    const quiet = Math.max(VOICE_SILENCE, peak * 0.08), pause = Math.round(VOICE_RATE * 0.3);
+    const first = rendered.findIndex(s => Math.abs(s) > quiet), last = rendered.findLastIndex(s => Math.abs(s) > quiet);
+    const samples = first < 0 ? rendered : rendered.subarray(Math.max(0, first - pause), Math.min(rendered.length, last + pause));
+    const wav = new DataView(new ArrayBuffer(44 + samples.length * 2));
+    const text = (at, s) => [...s].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); wav.setUint32(4, 36 + samples.length * 2, true); text(8, 'WAVEfmt ');
+    wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
+    wav.setUint32(24, VOICE_RATE, true); wav.setUint32(28, VOICE_RATE * 2, true); wav.setUint16(32, 2, true); wav.setUint16(34, 16, true);
+    text(36, 'data'); wav.setUint32(40, samples.length * 2, true);
+    samples.forEach((s, i) => wav.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 0x7fff, true));
+    return { wav: new Blob([wav], { type: 'audio/wav' }), peak };
+  }
+  // The recording going now: the card closing (or another opening) drops it unwritten.
+  let micStop = null;
+  // The microphone of one box. finish(): a recording going stops and is written down first, so Send
+  // sends all that was said.
+  function bindMic(scope, box, msg) {
+    const mic = scope.querySelector('.mic');
+    if (!mic) return { finish: async () => {} };
+    let recorder = null, writing = null, drop = false;
+    const say = (html, ok) => { msg.innerHTML = html; msg.className = ok ? 'pop-msg ok' : 'pop-msg'; };
+    const proHtml = () => `${esc(t('voice.pro'))} <a href="${esc(opts.pricingUrl || '/pricing/')}">${esc(t('voice.getPro'))}</a>`;
+    const ERRORS = { pro: null, sign_in: 'voice.signIn', bad_audio: 'voice.failed', not_configured: 'voice.failed', failed: 'voice.failed', nothing_heard: 'voice.nothingHeard' };
+    const write = async recording => {
+      mic.disabled = true; mic.classList.add('busy'); say(esc(t('voice.writing')), true);
+      try {
+        const { wav, peak } = await toWav(recording);
+        if (peak < VOICE_SILENCE) return say(esc(t('voice.silent')));
+        const r = await opts.dictate(wav, lang);
+        if (r.error === 'pro') return say(proHtml(), true);
+        if (r.error) return say(esc(t(ERRORS[r.error] ?? 'voice.failed')));
+        box.value = [box.value.trim(), r.text].filter(Boolean).join(' ');
+        box.focus(); box.setSelectionRange(box.value.length, box.value.length);
+        say('');
+      } catch { say(esc(t('voice.failed'))); } finally { mic.disabled = false; mic.classList.remove('busy'); }
+    };
+    mic.addEventListener('click', async () => {
+      if (recorder) return recorder.stop();
+      if (writing) return;
+      if (!await opts.voicePro?.()) return say(proHtml(), true);
+      // The first time the browser asks for the microphone in its own small window: the hint says so.
+      say(esc(t('voice.asking')), true);
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return say(esc(t('voice.noMic'))); }
+      if (!mic.isConnected) return stream.getTracks().forEach(tr => tr.stop());
+      const chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.addEventListener('dataavailable', e => chunks.push(e.data));
+      recorder.addEventListener('stop', () => {
+        stream.getTracks().forEach(tr => tr.stop());
+        const recording = new Blob(chunks, { type: recorder.mimeType });
+        recorder = null; micStop = null; mic.classList.remove('recording'); mic.setAttribute('aria-label', t('voice.start'));
+        if (drop) return;
+        writing = write(recording).finally(() => { writing = null; });
+      }, { once: true });
+      recorder.start();
+      micStop = () => { drop = true; recorder?.stop(); };
+      mic.classList.add('recording'); mic.setAttribute('aria-label', t('voice.stop'));
+      say(esc(t('voice.recording')), true);
+    });
+    return {
+      finish: async () => {
+        if (recorder) await new Promise(resolve => { recorder.addEventListener('stop', resolve, { once: true }); recorder.stop(); });
+        await Promise.resolve();
+        if (writing) await writing;
+      },
+    };
+  }
+
   function bindMessage(a) {
     const box = pop.querySelector('.message'), send = pop.querySelector('.send-message'), msg = pop.querySelector('.write .pop-msg');
     if (!box) return;
+    const voice = bindMic(pop.querySelector('.write'), box, msg);
     send.addEventListener('click', async () => {
+      send.disabled = true;
+      await voice.finish();
+      send.disabled = false;
       const text = box.value.trim();
       if (!text) return box.focus();
       send.disabled = true;
@@ -1932,7 +2029,11 @@ export function mountDashboard(funnels, opts = {}) {
     pop.querySelectorAll('details.ask-item').forEach(d => d.addEventListener('toggle', () => { if (d.open) d.querySelector('.answer')?.focus(); }));
     pop.querySelectorAll('.ask[data-qid]').forEach(block => {
       const box = block.querySelector('.answer'), send = block.querySelector('.send'), msg = block.querySelector('.pop-msg');
+      const voice = bindMic(block, box, msg);
       send.addEventListener('click', async () => {
+        send.disabled = true;
+        await voice.finish();
+        send.disabled = false;
         const text = box.value.trim();
         if (!text) return box.focus();
         send.disabled = true;
@@ -1994,6 +2095,7 @@ export function mountDashboard(funnels, opts = {}) {
   // (innerWidth) can be wider than what is seen, and a card set by it would stick out on the right.
   function viewW() { return document.documentElement.clientWidth || window.innerWidth; }
   function showPop(e, html) {
+    micStop?.();
     pop.classList.remove('wide');
     pop.innerHTML = `<button class="close" aria-label="${esc(t('board.close'))}">×</button>` + html;
     pop.querySelector('.close').addEventListener('click', hidePop);
@@ -2005,6 +2107,7 @@ export function mountDashboard(funnels, opts = {}) {
   function hidePop() {
     tip.hidden = true;
     if (pop.hidden) return;
+    micStop?.();
     pop.hidden = true;
     opts.onCardClosed?.();
   }

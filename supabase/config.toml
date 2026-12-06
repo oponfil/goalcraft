@@ -422,3 +422,6 @@ verify_jwt = false
 
 [functions.wake]
 verify_jwt = false
+
+[functions.speech]
+verify_jwt = false

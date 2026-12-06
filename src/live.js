@@ -1,7 +1,8 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=52dac3be';
-import { cronNext } from './cron.js?v=52dac3be';
-import { runStart, runsIn } from './runs.js?v=52dac3be';
+import { supabase } from './auth.js?v=70df68fd';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=70df68fd';
+import { cronNext } from './cron.js?v=70df68fd';
+import { runStart, runsIn } from './runs.js?v=70df68fd';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -618,6 +619,22 @@ export async function runNow(a) {
 }
 
 // The person wrote to an agent from its card; the agent reads it through MCP (get_messages).
+// Voice input (Pro): a recording (WAV) written down by supabase/functions/speech, in the board's
+// language. { text }, or { error } with its code (pro, sign_in, nothing_heard, failed…).
+export async function dictate(wav, lang) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return { error: 'sign_in' };
+  const body = new FormData();
+  body.append('audio', wav, 'speech.wav');
+  body.append('lang', lang);
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/speech`, {
+    method: 'POST', headers: { authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY }, body,
+  }).catch(() => null);
+  if (!res) return { error: 'failed' };
+  const reply = await res.json().catch(() => ({}));
+  return res.ok && reply.text ? { text: reply.text } : { error: reply.error || 'failed' };
+}
+
 export async function sendMessage(a, text) {
   const { error } = await supabase.from('agent_messages').insert({ funnel_id: a.f.id, agent: a.agent, text });
   return error?.message;
