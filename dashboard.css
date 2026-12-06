@@ -192,6 +192,8 @@ button.btn { background: none; font: inherit; cursor: pointer; }
 #pop .ask-buttons .btn.mic.busy svg { animation: spin 1s linear infinite; }
 @keyframes mic-pulse { 50% { box-shadow: 0 0 0 4px rgba(229, 72, 77, 0.25); } }
 .pop-msg a { color: inherit; text-decoration: underline; }
+.pop-msg.listening { display: flex; align-items: center; gap: 8px; }
+.pop-msg .mic-level { flex: none; width: 160px; height: 22px; color: #E5484D; }
 #pop .history { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
 #pop details.runs { font-size: 13px; }
 #pop details.runs summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; color: var(--muted); list-style: none; }

@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=70df68fd';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=70df68fd';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=70df68fd';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=70df68fd';
-import { runsIn, runStart } from './runs.js?v=70df68fd';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=19cb393e';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=19cb393e';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=19cb393e';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=19cb393e';
+import { runsIn, runStart } from './runs.js?v=19cb393e';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1946,6 +1946,29 @@ export function mountDashboard(funnels, opts = {}) {
     samples.forEach((s, i) => wav.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 0x7fff, true));
     return { wav: new Blob([wav], { type: 'audio/wav' }), peak };
   }
+  // While it records, a track of the voice's loudness runs to the left before "Listening…", as in chat
+  // apps (and Karabas): the person sees the microphone hears them. Returns what stops it.
+  function micLevel(canvas, stream) {
+    const context = new AudioContext(), analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    context.createMediaStreamSource(stream).connect(analyser);
+    const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth || 160, h = canvas.clientHeight || 22;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    const paint = canvas.getContext('2d'), samples = new Float32Array(analyser.fftSize);
+    paint.scale(dpr, dpr);
+    const bars = new Array(Math.floor(w / 4)).fill(0), color = getComputedStyle(canvas).color;
+    let frame = 0;
+    const draw = () => {
+      analyser.getFloatTimeDomainData(samples);
+      const loudness = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+      bars.push(Math.min(1, loudness * 6)); bars.shift();
+      paint.clearRect(0, 0, w, h); paint.fillStyle = color;
+      bars.forEach((bar, i) => { const bh = Math.max(2, bar * h); paint.fillRect(i * 4, (h - bh) / 2, 2, bh); });
+      frame = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => { cancelAnimationFrame(frame); context.close(); };
+  }
   // The recording going now: the card closing (or another opening) drops it unwritten.
   let micStop = null;
   // The microphone of one box. finish(): a recording going stops and is written down first, so Send
@@ -1982,7 +2005,9 @@ export function mountDashboard(funnels, opts = {}) {
       const chunks = [];
       recorder = new MediaRecorder(stream);
       recorder.addEventListener('dataavailable', e => chunks.push(e.data));
+      let stopLevel = () => {};
       recorder.addEventListener('stop', () => {
+        stopLevel();
         stream.getTracks().forEach(tr => tr.stop());
         const recording = new Blob(chunks, { type: recorder.mimeType });
         recorder = null; micStop = null; mic.classList.remove('recording'); mic.setAttribute('aria-label', t('voice.start'));
@@ -1992,7 +2017,9 @@ export function mountDashboard(funnels, opts = {}) {
       recorder.start();
       micStop = () => { drop = true; recorder?.stop(); };
       mic.classList.add('recording'); mic.setAttribute('aria-label', t('voice.stop'));
-      say(esc(t('voice.recording')), true);
+      say(`<canvas class="mic-level" aria-hidden="true"></canvas><span>${esc(t('voice.recording'))}</span>`, true);
+      msg.classList.add('listening');
+      try { stopLevel = micLevel(msg.querySelector('.mic-level'), stream); } catch {}
     });
     return {
       finish: async () => {
