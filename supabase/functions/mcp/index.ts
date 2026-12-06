@@ -405,7 +405,7 @@ function server(db: Db, caller: Caller) {
       question: z.string().min(1).max(400).optional().describe('For ask: what you need from the person, as short as you can (at most 400 characters): only what they need to understand it and decide'),
       chat_url: z.string().url().regex(CHAT_LINK).optional().describe('Link to this conversation, so the person\'s "Open" leads to this very chat: https://claude.ai/chat/…, https://chatgpt.com/c/…, in the Claude app claude://claude.ai/epitaxy/<your session id>, in Grok Bot grokbot://app/v1/agent?id=<your bot id>, in Google Antigravity antigravity://, in the Kimi app kimi:// (see the instructions). Codex links itself. With ask it is kept with the question'),
       name: z.string().min(1).max(40).optional().describe('Your own short name in the person\'s language, shown instead of your model\'s name, e.g. "Супервайзер поиска работы", "Job Search supervisor". Kept until you send another; rename yourself when the person asks'),
-      added: z.number().int().min(0).max(1e9).optional().describe('How many items you added this run, when you know it better than the counts show (e.g. when items also left your stage). Leave it out and the dashboard counts it from report_counts'),
+      added: z.number().int().min(0).max(1e9).optional().describe('How many items you added in this start only, when you know it better than the counts show (e.g. when another agent adds to your stage too). Not what an earlier run or start added: a short start to answer a message or an answer from the person that added nothing gives none (or 0). Leave it out and the dashboard counts it from report_counts'),
       status: z.enum(['ok', 'bottleneck', 'recommendation']).optional().describe('Supervisor only, with your last call of the run (sleep, ask or pause), not with work: what this run found: ok (all good), bottleneck, recommendation. Shown by you on the dashboard as the run\'s result. To ask the person, use state ask with a question, as every agent does'),
       summary: z.string().min(1).max(200).optional().describe('On your last call of the run (sleep, ask or pause): what this run did or found, in one short line in the person\'s language. A supervisor gives it with status, e.g. "interviews → final round", "add an agent on the inflow"; a worker, e.g. "4 new jobs, 2 skipped as duplicates". Shown on hover by the run in the person\'s list of runs'),
     }),
@@ -459,7 +459,7 @@ function server(db: Db, caller: Caller) {
     }
     // A run starts when the agent comes to work from sleep (or to another zone): its counter starts at 0
     // and is kept through the next sleep, so the person sees what the last run added.
-    const prev = check(await db.from('presence').select('zone, state').eq('funnel_id', f.id).eq('agent', a.agent).maybeSingle()) as any
+    const prev = check(await db.from('presence').select('zone, state, run_base').eq('funnel_id', f.id).eq('agent', a.agent).maybeSingle()) as any
     // A start Goalcraft gave it and it begins now is a new run too, even when the last run's agent went
     // silent without saying it was done (else this run would be put down to that one, its app and chat).
     const newRun = a.state === 'work' && (!prev || prev.state === 'sleep' || prev.state === 'pause' || prev.zone !== zone || !!launch?.fresh)
@@ -479,13 +479,21 @@ function server(db: Db, caller: Caller) {
     }
     const run = !newRun ? {} : zone == null ? { run_base: null, run_added: null, run_manual: false }
       : { run_base: (await zoneTargets(db, f.id))(zone), run_added: 0, run_manual: false }
+    // A short start Goalcraft made for a message or an answer (a part of the run it came back to, see
+    // src/runs.js runStart) adds only what its count grew: its agent tends to send again what the run
+    // before it added (apply, 6.12.2026 21:23-21:26: three answers to the supervisor each said +2 the 21:00
+    // run had added, and the board, adding the run's parts up, showed +8). More than that is left out.
+    const followUp = !!launch?.reason && !['schedule', 'manual'].includes(launch.reason) && !(!(role?.schedule && role?.schedule_on) && ['message', 'agent'].includes(launch.reason))
+    const base = newRun ? (run as any).run_base : prev?.run_base
+    const added = a.added != null && followUp && zone != null && base != null
+      && a.added > Math.max(0, (await zoneTargets(db, f.id))(zone) - Number(base)) ? null : a.added
     let runId: number | null = null
     if (newRun) {
       check(await endRun(db, f.id, a.agent))
       runId = (check(await db.from('agent_runs').insert({ funnel_id: f.id, agent: a.agent, zone }).select('id').single()) as { id: number }).id
       if (role) await beginLaunch(caller.admin, f.id, a.agent, runId)
     }
-    if (a.added != null) check(await openRun(db, f.id, a.agent).update({ added: a.added }))
+    if (added != null) check(await openRun(db, f.id, a.agent).update({ added }))
     // What the supervisor found: its run's result, given once as the run ends (sleep, ask or pause), on
     // the run and by it on the dashboard. A status sent with work is not a result yet: left out.
     const final = a.state !== 'work'
@@ -509,7 +517,7 @@ function server(db: Db, caller: Caller) {
       pause_reason: state === 'pause' ? reason : null,
       question_id, ...(chat !== undefined && { chat_url: chat }),
       ...run,
-      ...(a.added != null && { run_added: a.added, run_manual: true }),
+      ...(added != null && { run_added: added, run_manual: true }),
     }, { onConflict: 'funnel_id,agent' }))
     // What waits for this agent: messages from the person it has not read yet.
     const unread = check(await db.from('agent_messages').select('id').eq('funnel_id', f.id).eq('agent', a.agent).is('read_at', null)) as unknown[]
