@@ -55,8 +55,8 @@ export const LAUNCH_PROVIDER: Record<string, string> = { claude: 'claude', codex
 // a run of its own, even if the last run's agent never said it was done.
 // With Grok Bot, the bot it was given to (bot): its one conversation is the run's chat. With Antigravity,
 // the conversation it opened or goes on in (chat: antigravity://<id>), which its agent can't name itself.
-export async function launchedApp(admin: Db, funnelId: string, agent: string): Promise<{ app: string, fresh: boolean, bot: string | null, chat: string | null, reason: string | null } | null> {
-  const { data } = await admin.from('role_launches').select('app, reason, started_at, executor_id, chat_url, opened_chat').eq('funnel_id', funnelId).eq('agent', agent)
+export async function launchedApp(admin: Db, funnelId: string, agent: string): Promise<{ app: string, fresh: boolean, bot: string | null, chat: string | null } | null> {
+  const { data } = await admin.from('role_launches').select('app, started_at, executor_id, chat_url, opened_chat').eq('funnel_id', funnelId).eq('agent', agent)
     .not('claimed_at', 'is', null).is('ended_at', null).order('claimed_at', { ascending: false }).limit(1)
   const l = data?.[0]
   if (!l?.app) return null
@@ -66,7 +66,7 @@ export async function launchedApp(admin: Db, funnelId: string, agent: string): P
     bot = ex?.bot_id ?? null
   }
   const chat = l.app !== 'antigravity' ? null : l.opened_chat ?? (/^antigravity:\/\/[0-9a-f-]{36}$/i.test(l.chat_url ?? '') ? l.chat_url : null)
-  return { app: l.app, fresh: !l.started_at, bot, chat, reason: l.reason ?? null }
+  return { app: l.app, fresh: !l.started_at, bot, chat }
 }
 
 // A Claude run Goalcraft started from the command line is not in the Claude app until its resume link
