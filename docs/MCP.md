@@ -145,7 +145,7 @@ An agent gets messages from two senders through the same `get_messages`; each sa
 
 | | From the person | From another agent of the funnel |
 |---|---|---|
-| How it is sent | Written in the agent's card on the dashboard (any agent, the supervisor too) | `send_message(funnel_id, agent, to, text)`, by any agent of the funnel (the supervisor or a worker) to another agent of the same funnel |
+| How it is sent | Written in the agent's card on the dashboard (any agent, the supervisor too); on Pro the person may dictate it (voice input), which reaches the agent as the same text | `send_message(funnel_id, agent, to, text)`, by any agent of the funnel (the supervisor or a worker) to another agent of the same funnel |
 | `from` in `get_messages` | `person` | the sender's agent name |
 | Where the agent's `reply` goes | Shown over the agent on the dashboard until the person closes it | Back to the sender, in `replies` of its next `get_messages`; not shown on the dashboard |
 | Wake script | Wakes the agent it was written to, in its last conversation | Wakes the agent it was written to, in its last conversation; its reply then wakes the sender in the conversation it wrote from |
