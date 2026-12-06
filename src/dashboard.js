@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=19cb393e';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=19cb393e';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=19cb393e';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=19cb393e';
-import { runsIn, runStart } from './runs.js?v=19cb393e';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=5c530809';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=5c530809';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=5c530809';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=5c530809';
+import { runsIn, runStart } from './runs.js?v=5c530809';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -63,6 +63,16 @@ const MY_OS = (() => {
 // This computer: the one picked in this browser (kept in it, see the wake scripts in Spending), else
 // the first one set up with this browser's system. A page can't read the computer's name, only its system.
 const HERE_KEY = 'goalcraft-this-computer';
+// What is typed or dictated into an answer or a message and not sent yet stays as a draft: closed and
+// opened again (or the page reloaded), the card's box has it back. Kept in this browser, by question
+// (a:<id>) or by role (m:<funnel>|<agent>); sent, it goes.
+const DRAFT_KEY = 'goalcraft-draft:';
+const drafts = new Map();
+const getDraft = key => { if (drafts.has(key)) return drafts.get(key); try { return localStorage.getItem(DRAFT_KEY + key) ?? ''; } catch { return ''; } };
+function setDraft(key, text) {
+  drafts.set(key, text);
+  try { if (text.trim()) localStorage.setItem(DRAFT_KEY + key, text); else localStorage.removeItem(DRAFT_KEY + key); } catch {}
+}
 let pcsKnown = () => [];
 const herePicked = () => { try { return localStorage.getItem(HERE_KEY); } catch { return null; } };
 const hereComputer = () => {
@@ -1377,7 +1387,7 @@ export function mountDashboard(funnels, opts = {}) {
     const several = (a.questions?.length ?? 0) > 1;
     const askHtml = (q, i) => `<details class="ask-item"${i ? '' : ' open'}><summary><span class="fold-title">❓ ${esc(t('board.question', several ? i + 1 : 0))}</span></summary>`
       + `<div class="ask" data-qid="${esc(q.id)}"><p class="ask-text">${esc(q.question)}</p>${opts.onAnswer
-      ? `<textarea class="answer" rows="2" maxlength="2000" placeholder="${esc(t('board.answer'))}"></textarea>
+      ? `<textarea class="answer" rows="2" maxlength="2000" placeholder="${esc(t('board.answer'))}" data-draft="${esc('a:' + q.id)}">${esc(getDraft('a:' + q.id))}</textarea>
         <div class="ask-buttons"><button class="btn primary send" style="${paint}" data-tip="${esc(t('board.sendAnswerTip'))}">${esc(t('board.send'))}</button>${micHtml()}${chatIcon(a, q.chat || a.chat, q.chat ? q.run : a.chatRun, q.computer ?? elsewhere(a)) || openBtn(q.chat || web, q.computer)}</div>
         <div class="pop-msg"></div>` : ''}</div></details>`;
     // Asleep, it takes the answers only on its next run: when that is.
@@ -1395,7 +1405,7 @@ export function mountDashboard(funnels, opts = {}) {
     // works now, or when the person's wake script wakes it). Not while it asks: the answers are what
     // it waits for, so the form (and Run now in it) shows once the last question is answered.
     const asking = !!a.questions?.length;
-    const write = opts.onMessage ? `<div class="write"${asking ? ' hidden' : ''}><textarea class="message" rows="2" maxlength="2000" placeholder="${esc(t('board.message', named))}"></textarea>
+    const write = opts.onMessage ? `<div class="write"${asking ? ' hidden' : ''}><textarea class="message" rows="2" maxlength="2000" placeholder="${esc(t('board.message', named))}" data-draft="${esc(msgDraft(a))}">${esc(getDraft(msgDraft(a)))}</textarea>
         <div class="ask-buttons"><button class="btn primary send-message" style="${paint}" data-tip="${esc(t('board.sendMessageTip'))}">${esc(t('board.sendMessage'))}</button>${micHtml()}${chatIcon(a, a.chat, a.chatRun, elsewhere(a)) || (chat ? openBtnHtml(chat, web, info, (opts.live ? whereTip(a.chat, info, inAntigravity) : ''), opts.live && elsewhere(a)) : '')}${opts.onRunNow ? runNowHtml(a) : ''}</div>
         <div class="pop-msg"></div></div>`
       : asking ? '' : chatIcon(a, a.chat, a.chatRun, elsewhere(a)) || (chat ? openBtnHtml(chat, web, info, (opts.live ? whereTip(a.chat, info, inAntigravity) : ''), opts.live && elsewhere(a)) : '');
@@ -1969,33 +1979,56 @@ export function mountDashboard(funnels, opts = {}) {
     draw();
     return () => { cancelAnimationFrame(frame); context.close(); };
   }
-  // The recording going now: the card closing (or another opening) drops it unwritten.
+  // The recording going now: the card closing (or another opening) stops it, and it is still written
+  // down, into its box's draft.
   let micStop = null;
-  // The microphone of one box. finish(): a recording going stops and is written down first, so Send
-  // sends all that was said.
+  // The recordings being written down, by draft: a card opened again meanwhile shows it and waits for it.
+  const writings = new Map();
+  // A draft's box in the card open now, with its status line and microphone; null once it is closed.
+  const here = key => {
+    const box = pop.hidden ? null : [...pop.querySelectorAll('textarea[data-draft]')].find(b => b.dataset.draft === key);
+    const scope = box?.closest('.ask, .write');
+    return box ? { box, msg: scope.querySelector('.pop-msg'), mic: scope.querySelector('.mic') } : null;
+  };
+  // A role's message draft: by funnel and agent.
+  function msgDraft(a) { return `m:${a.f.id ?? a.f.title}|${a.agent}`; }
+  const proHtml = () => `${esc(t('voice.pro'))} <a href="${esc(opts.pricingUrl || '/pricing/')}">${esc(t('voice.getPro'))}</a>`;
+  const VOICE_ERRORS = { sign_in: 'voice.signIn', nothing_heard: 'voice.nothingHeard' };
+  // A recording written down after what the draft holds: into its box if its card is open, else only
+  // into the draft, there when the card opens again.
+  async function writeDown(key, recording) {
+    const say = (html, ok) => { const h = here(key); if (h) { h.msg.innerHTML = html; h.msg.className = ok ? 'pop-msg ok' : 'pop-msg'; } };
+    const busy = on => { const mic = here(key)?.mic; if (mic) { mic.disabled = on; mic.classList.toggle('busy', on); } };
+    busy(true); say(esc(t('voice.writing')), true);
+    try {
+      const { wav, peak } = await toWav(recording);
+      if (peak < VOICE_SILENCE) return say(esc(t('voice.silent')));
+      const r = await opts.dictate(wav, lang);
+      if (r.error === 'pro') return say(proHtml(), true);
+      if (r.error) return say(esc(t(VOICE_ERRORS[r.error] ?? 'voice.failed')));
+      const h = here(key);
+      setDraft(key, [(h ? h.box.value : getDraft(key)).trim(), r.text].filter(Boolean).join(' '));
+      if (h) { h.box.value = getDraft(key); h.box.focus(); h.box.setSelectionRange(h.box.value.length, h.box.value.length); }
+      say('');
+    } catch { say(esc(t('voice.failed'))); } finally { busy(false); }
+  }
+  // A box keeps its draft, and its microphone records into it. finish(): a recording going stops and
+  // is written down first (one from a card closed before too), so Send sends all that was said.
   function bindMic(scope, box, msg) {
+    const key = box.dataset.draft;
+    box.addEventListener('input', () => setDraft(key, box.value));
     const mic = scope.querySelector('.mic');
-    if (!mic) return { finish: async () => {} };
-    let recorder = null, writing = null, drop = false;
-    const say = (html, ok) => { msg.innerHTML = html; msg.className = ok ? 'pop-msg ok' : 'pop-msg'; };
-    const proHtml = () => `${esc(t('voice.pro'))} <a href="${esc(opts.pricingUrl || '/pricing/')}">${esc(t('voice.getPro'))}</a>`;
-    const ERRORS = { pro: null, sign_in: 'voice.signIn', bad_audio: 'voice.failed', not_configured: 'voice.failed', failed: 'voice.failed', nothing_heard: 'voice.nothingHeard' };
-    const write = async recording => {
-      mic.disabled = true; mic.classList.add('busy'); say(esc(t('voice.writing')), true);
-      try {
-        const { wav, peak } = await toWav(recording);
-        if (peak < VOICE_SILENCE) return say(esc(t('voice.silent')));
-        const r = await opts.dictate(wav, lang);
-        if (r.error === 'pro') return say(proHtml(), true);
-        if (r.error) return say(esc(t(ERRORS[r.error] ?? 'voice.failed')));
-        box.value = [box.value.trim(), r.text].filter(Boolean).join(' ');
-        box.focus(); box.setSelectionRange(box.value.length, box.value.length);
-        say('');
-      } catch { say(esc(t('voice.failed'))); } finally { mic.disabled = false; mic.classList.remove('busy'); }
+    let recorder = null;
+    const finish = async () => {
+      if (recorder) await new Promise(resolve => { recorder.addEventListener('stop', resolve, { once: true }); recorder.stop(); });
+      await writings.get(key);
     };
+    if (!mic) return { finish };
+    const say = (html, ok) => { msg.innerHTML = html; msg.className = ok ? 'pop-msg ok' : 'pop-msg'; };
+    if (writings.has(key)) { mic.disabled = true; mic.classList.add('busy'); say(esc(t('voice.writing')), true); }
     mic.addEventListener('click', async () => {
       if (recorder) return recorder.stop();
-      if (writing) return;
+      if (writings.has(key)) return;
       if (!await opts.voicePro?.()) return say(proHtml(), true);
       // The first time the browser asks for the microphone in its own small window: the hint says so.
       say(esc(t('voice.asking')), true);
@@ -2011,23 +2044,17 @@ export function mountDashboard(funnels, opts = {}) {
         stream.getTracks().forEach(tr => tr.stop());
         const recording = new Blob(chunks, { type: recorder.mimeType });
         recorder = null; micStop = null; mic.classList.remove('recording'); mic.setAttribute('aria-label', t('voice.start'));
-        if (drop) return;
-        writing = write(recording).finally(() => { writing = null; });
+        const w = writeDown(key, recording).finally(() => { if (writings.get(key) === w) writings.delete(key); });
+        writings.set(key, w);
       }, { once: true });
       recorder.start();
-      micStop = () => { drop = true; recorder?.stop(); };
+      micStop = () => recorder?.stop();
       mic.classList.add('recording'); mic.setAttribute('aria-label', t('voice.stop'));
       say(`<canvas class="mic-level" aria-hidden="true"></canvas><span>${esc(t('voice.recording'))}</span>`, true);
       msg.classList.add('listening');
       try { stopLevel = micLevel(msg.querySelector('.mic-level'), stream); } catch {}
     });
-    return {
-      finish: async () => {
-        if (recorder) await new Promise(resolve => { recorder.addEventListener('stop', resolve, { once: true }); recorder.stop(); });
-        await Promise.resolve();
-        if (writing) await writing;
-      },
-    };
+    return { finish };
   }
 
   function bindMessage(a) {
@@ -2043,7 +2070,7 @@ export function mountDashboard(funnels, opts = {}) {
       send.disabled = true;
       const error = await opts.onMessage(a, text);
       if (error) { msg.textContent = error; send.disabled = false; return; }
-      box.value = ''; send.disabled = false;
+      box.value = ''; setDraft(box.dataset.draft, ''); send.disabled = false;
       msg.textContent = t('board.messageSent', a.name || (a.sup ? t('board.supervisorName', a.f.title) : agentInfo(a.agent, { provider: a.provider, chat: a.chat, app: a.usage?.app }).name)); msg.className = 'pop-msg ok';
       // The demo has no agent to read it: a moment later it answers back as a real one would.
       if (!opts.live) setTimeout(() => { a.replies = [...(a.replies || []), { id: 'demo-' + Date.now(), question: null, answer: text, reply: t('demo.reply') }]; }, 1500);
@@ -2066,6 +2093,7 @@ export function mountDashboard(funnels, opts = {}) {
         send.disabled = true;
         const error = await opts.onAnswer(block.dataset.qid, text);
         if (error) { msg.textContent = error; send.disabled = false; return; }
+        setDraft(box.dataset.draft, '');
         // Answered: that question goes. With none left, a waiting agent takes the answers at once
         // (back at work); a sleeping one keeps sleeping, its bubble gone.
         const asked = a.questions.find(q => q.id === block.dataset.qid)?.question;
