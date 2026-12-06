@@ -500,8 +500,8 @@ function server(db: Db, caller: Caller) {
     // bot's) goes, so the card doesn't open a conversation that isn't this one.
     const chat = chat_url === undefined && launched && newRun ? null : chat_url
     if (state === 'sleep' || state === 'pause') {
-      check(await endRun(db, f.id, a.agent))
       if (role) await endLaunches(caller.admin, f.id, a.agent)
+      check(await endRun(db, f.id, a.agent))
     }
     check(await db.from('presence').upsert({
       funnel_id: f.id, agent: a.agent, zone, state, ...found, ...(a.name && { display_name: a.name }), ...(provider && { provider }),
@@ -717,8 +717,8 @@ function server(db: Db, caller: Caller) {
     annotations: { title: 'Leave the funnel', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ funnel_id, agent }) => {
     const f = await funnelRow(db, funnel_id)
-    check(await endRun(db, f.id, agent))
     await endLaunches(caller.admin, f.id, agent)
+    check(await endRun(db, f.id, agent))
     check(await db.from('presence').delete().eq('funnel_id', f.id).eq('agent', agent))
     return text({ left: agent })
   })

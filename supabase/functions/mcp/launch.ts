@@ -97,8 +97,17 @@ export async function chatComputer(admin: Db, funnelId: string, agent: string, c
   return now?.[0]?.computer ?? null
 }
 
-// The run is over (sleep, pause, the agent left): its start ends as done.
+// The run is over (sleep, pause, the agent left): its start ends as done. Before its run ends (call it
+// first). A start the orchestrator already ended as silent, ten minutes without a word, whose run the
+// agent now ends as it should, was a long step, not silence: done after all, at its real end (search in
+// job-search, Orchestrator (Neon) on 6.12.2026: quiet 11:16-11:26, five jobs found and asleep at 12:00,
+// and the board said it had gone quiet).
 export async function endLaunches(admin: Db, funnelId: string, agent: string) {
-  await admin.from('role_launches').update({ ended_at: new Date().toISOString(), outcome: 'done' })
+  const now = new Date().toISOString()
+  const { data: run } = await admin.from('agent_runs').select('launch_id').eq('funnel_id', funnelId).eq('agent', agent)
+    .is('ended_at', null).not('launch_id', 'is', null).order('started_at', { ascending: false }).limit(1)
+  const late = run?.[0]?.launch_id
+  if (late) await admin.from('role_launches').update({ ended_at: now, outcome: 'done' }).eq('id', late).eq('outcome', 'silent')
+  await admin.from('role_launches').update({ ended_at: now, outcome: 'done' })
     .eq('funnel_id', funnelId).eq('agent', agent).not('started_at', 'is', null).is('ended_at', null)
 }
