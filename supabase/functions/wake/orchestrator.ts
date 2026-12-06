@@ -107,7 +107,10 @@ export function prompt(role: Row, funnel: Row, presence: Row | null, ex: Row, re
       // (on 28-30.11.2026 ~19% of what the roles' runs cost): load them all at once, while it is short.
       'Load tools at most twice, each time with ONE ToolSearch call listing everything (select: with a comma-separated list): before step 1, the Goalcraft tools you use every run (set_agent_state, get_messages, get_answer, reply, send_message, report_counts, add_result, set_tasks, close_question) and Basic Memory\'s (bm_read, bm_edit, bm_search, bm_write); right after step 3, every other tool your instructions need (the browser, Sheets, Gmail…). Each later load writes the whole conversation\'s cache again, the costliest part of a run: don\'t load one by one as you go.',
     ] : []),
-    `1. First of all call set_agent_state(work) with funnel_id "${funnel.key}", agent "${role.agent}", zone ${zone}, provider "${PROVIDER[ex.app]}"; again every 5 minutes while you work.`,
+    // Before it the start is one that never began, and ten minutes on Goalcraft gives it to another executor:
+    // apply in job-search on Antigravity (6.12.2026) read its notes and the table first, called it at 13:11,
+    // and Claude, given the start at 13:10, applied for the same job.
+    `1. Your very first Goalcraft call, before you read any note, file or table or make a plan: set_agent_state(work) with funnel_id "${funnel.key}", agent "${role.agent}", zone ${zone}, provider "${PROVIDER[ex.app]}". Until it, Goalcraft takes this run for one that never began and soon gives it to another executor, which then does the same work alongside you. Again every 5 minutes while you work.`,
     funnel.guide_url ? `2. Read the funnel's guide (the part common to all its roles): ${noteLink(funnel.guide_url)}` : `2. The funnel has no guide yet: list_funnels with funnel_id "${funnel.key}" shows it.`,
     role.guide_url ? `3. Read your own instructions and follow them for this run: ${noteLink(role.guide_url)}` : '3. You have no instructions of your own yet: work as the funnel\'s guide says for your zone.',
     `4. Call get_messages and take the answers to your questions (get_answer); reply to each in one short line. When you need the funnel's state, call list_funnels with funnel_id "${funnel.key}" (not every funnel).`,
@@ -203,9 +206,12 @@ export async function dispatch(admin: any, user: string, key: Row) {
     // in their own apps).
     if (!mine.some((e: Row) => e.enabled)) continue
     let starts = (open.data ?? []).filter((l: Row) => l.funnel_id === role.funnel_id && l.agent === role.agent)
+    // Whether this pass ended it: every computer's script runs this pass, and two at the same moment both
+    // ended one start and both put in its next try (job-search apply, 6.12.2026 12:10 and 13:10: two runs more).
     const end = async (l: Row, outcome: string, note?: string) => {
-      await admin.from('role_launches').update({ ended_at: iso(now), outcome, ...(note ? { note } : {}) }).eq('id', l.id).is('ended_at', null)
+      const { data } = await admin.from('role_launches').update({ ended_at: iso(now), outcome, ...(note ? { note } : {}) }).eq('id', l.id).is('ended_at', null).select('id')
       starts = starts.filter((s: Row) => s.id !== l.id)
+      return !!data?.length
     }
     // A start the agent has begun: it reported work after the script took it (the MCP server marks this
     // too, as the agent calls; here it is seen on the next check). Its run in the history gets the executor.
@@ -221,10 +227,12 @@ export async function dispatch(admin: any, user: string, key: Row) {
       if (PROVIDER[l.app] && p.provider !== PROVIDER[l.app]) await admin.from('presence').update({ provider: PROVIDER[l.app] }).eq('funnel_id', role.funnel_id).eq('agent', role.agent)
     }
     // The starts that are over: taken but the agent never began within 10 minutes (the next executor
-    // gets it), or begun and silent for 10 minutes (it ended without saying).
+    // gets it), or begun and silent for 10 minutes (it ended without saying). Ten minutes from when the
+    // conversation it opened last moved, if the script says (alive_at): its agent is at work, only late
+    // to say so.
     for (const l of [...starts]) {
-      if (l.claimed_at && !l.started_at && now - Date.parse(l.claimed_at) > SILENT) {
-        await end(l, 'not_started', 'the agent did not report work within 10 minutes')
+      if (l.claimed_at && !l.started_at && now - Math.max(Date.parse(l.claimed_at), l.alive_at ? Date.parse(l.alive_at) : 0) > SILENT) {
+        if (!await end(l, 'not_started', 'the agent did not report work within 10 minutes')) continue
         // One in a conversation isn't given to another executor (that would be a new conversation): what
         // it was for waits for the role's next run, which reads it.
         if (chatApp(l.chat_url)) continue
@@ -435,6 +443,12 @@ export async function launchChat(admin: any, user: string, id: string, url: stri
   if (l.run_id) await admin.from('presence').update({ chat_url: url }).eq('funnel_id', l.funnel_id).eq('agent', l.agent).or('chat_url.is.null,chat_url.eq.antigravity://')
 }
 
+// The conversation a start opened is working (the script saw it move: Antigravity, a new step), whether or
+// not its agent has said so yet: a start not yet begun waits ten minutes from now (alive_at, see dispatch).
+export async function launchAlive(admin: any, user: string, id: string) {
+  await admin.from('role_launches').update({ alive_at: new Date().toISOString() }).eq('id', id).eq('user_id', user).is('ended_at', null)
+}
+
 // The app the script started has finished: a start the agent never began failed (the next executor gets
 // the role); one it began ends when the agent says so (or goes silent).
 export async function launchDone(admin: any, user: string, id: string, ok: boolean, note: string | null, said: string | null = null) {
@@ -443,7 +457,10 @@ export async function launchDone(admin: any, user: string, id: string, ok: boole
   if (l?.run_id && said) await admin.from('agent_runs').update({ summary: said.slice(0, 300) }).eq('id', l.run_id).is('summary', null)
   if (!l || l.ended_at) return
   if (!l.started_at) {
-    await admin.from('role_launches').update({ ended_at: new Date().toISOString(), outcome: ok ? 'not_started' : 'failed', note: (note ?? '').slice(0, 300) || null }).eq('id', id)
+    // Not if a pass ended it meanwhile: that one put in its next try.
+    const { data: ended } = await admin.from('role_launches').update({ ended_at: new Date().toISOString(), outcome: ok ? 'not_started' : 'failed', note: (note ?? '').slice(0, 300) || null })
+      .eq('id', id).is('ended_at', null).is('started_at', null).select('id')
+    if (!ended?.length) return
     // One in a conversation isn't given to another executor (a new conversation): the role's next run reads it.
     if (chatApp(l.chat_url)) return
     await admin.from('role_launches').insert({ funnel_id: l.funnel_id, agent: l.agent, user_id: user, reason: l.reason, due_at: new Date().toISOString(),

@@ -55,7 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-05.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-06.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -2172,6 +2172,34 @@ def last_words(text):
     return (said[:297] + '...') if len(said) > 300 else said or None
 
 
+AG_WATCH_EVERY = 60          # seconds between looks at a conversation a start opened
+AG_WATCH_FOR = 30 * 60       # how long after the start
+
+
+def antigravity_watch(key, lid, cascade):
+    """Tell Goalcraft, while the Antigravity conversation a start opened works (a new step in it: its
+    database changes), that it does (launch_alive): its agent may read its notes for ten minutes before it
+    calls set_agent_state(work), and until then the start looks like one that never began, which Goalcraft
+    gives to another executor (apply in job-search, 6.12.2026: two runs applied for the same job)."""
+    files = [ANTIGRAVITY / f'{cascade}.db', ANTIGRAVITY / f'{cascade}.db-wal']
+
+    def moved():
+        return max((f.stat().st_mtime for f in files if f.exists()), default=0)
+
+    def go():
+        until, seen = time.time() + AG_WATCH_FOR, moved()
+        while time.time() < until:
+            time.sleep(AG_WATCH_EVERY)
+            now = moved()
+            if now > seen:
+                seen = now
+                try:
+                    launch_post(key, {'launch_alive': lid})
+                except Exception as e:
+                    log(f'launch {lid}: could not say its conversation works: {e}')
+    threading.Thread(target=go, daemon=True).start()
+
+
 def run_launch(key, l):
     """Start one role's run (in its own thread: a run takes as long as the agent works)."""
     lid, who = l['launch'], f'{l["agent"]} in {l["funnel_id"]} on {l["app"]}' + (f' ({l["model"]})' if l.get('model') else '')
@@ -2239,6 +2267,7 @@ def run_launch(key, l):
                         launch_post(key, {'launch_chat': lid, 'chat_url': f'antigravity://{m.group(1)}'})
                     except Exception as e:
                         log(f'launch {who}: could not send its conversation: {e}')
+                    antigravity_watch(key, lid, m.group(1))
             if l['app'] == 'codex':  # its thread, as codex exec prints it: "session id: <uuid>"
                 m = re.search(r'session id:\s*([0-9a-f-]{36})', out.stdout + out.stderr)
                 if m:
