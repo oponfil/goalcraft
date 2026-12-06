@@ -1,7 +1,7 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=08880aaa';
-import { cronNext } from './cron.js?v=08880aaa';
-import { runStart, runsIn } from './runs.js?v=08880aaa';
+import { supabase } from './auth.js?v=4a90f894';
+import { cronNext } from './cron.js?v=4a90f894';
+import { runStart, runsIn } from './runs.js?v=4a90f894';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -354,9 +354,13 @@ export async function loadFunnels() {
     have.computers.push(k.computer);
     // Grok Bot's bots by name, for its executor (the same account's, read on any computer).
     for (const b of v.bots ?? []) if (b?.id && !have.bots.some(x => x.id === b.id)) have.bots.push(b);
-    for (const m of v.models ?? []) {
-      const id = typeof m === 'string' ? m : m.label;
-      if (id && !have.models.includes(id)) have.models.push(id);
+    const labels = (v.models ?? []).map(m => typeof m === 'string' ? m : m.label).filter(Boolean);
+    // An Antigravity orchestrator on a model it no longer offers isn't offered either: Gemini 4 Argon went
+    // (6.12.2026, Antigravity's own menu has neither), but its agentapi still lists "Orchestrator (Argon)".
+    const base = id => id.match(/^Orchestrator \((\w+)\)$/)?.[1];
+    for (const id of labels) {
+      if (base(id) && !labels.some(l => l.startsWith(`Gemini 4 ${base(id)} `))) continue;
+      if (!have.models.includes(id)) have.models.push(id);
     }
   }
   if (reports.error) throw reports.error;
