@@ -277,8 +277,13 @@ export async function dispatch(admin: any, user: string, key: Row) {
     // next run reads all there is anyway. Each hour's start queued up while DESKTOP-BSN8FMA slept, and woken
     // it ran them one after another, a minute apart, each finding nothing new (search in job-search,
     // 5.12.2026: 56 runs, about $40). A message or an answer waits only when nothing does.
+    // A time that comes while the role only answers a message, an answer or a reply (a start of those
+    // taken, none on the schedule or Run now) is not missed: its start waits until that is over. The
+    // supervisor in job-search (8.12.2026) missed its 10:00 run to a 24-second answer to a message.
     let due: { reason: string, at: number } | null = null
     const running = starts.some((l: Row) => l.claimed_at) || (p && (p.state === 'work' || p.state === 'ask') && now - Date.parse(p.updated_at) < SILENT)
+    const taken = starts.filter((l: Row) => l.claimed_at)
+    const answering = taken.length > 0 && taken.every((l: Row) => l.reason !== 'schedule' && l.reason !== 'manual')
     if (!paused) {
       if (scheduled) {
         // At the pace (see _shared/pace.ts): its time due by now, if it hasn't run at it.
@@ -287,7 +292,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
           && (lastAt == null || prev - lastAt >= MIN_GAP_MS)) {
           for (const l of starts.filter((l: Row) => !l.claimed_at && l.reason === 'schedule')) await end(l, 'skipped', 'missed: its next time came before a computer took it')
           queued = starts.find((l: Row) => !l.claimed_at)
-          if (!running) due = { reason: 'schedule', at: prev }
+          if (!running || answering) due = { reason: 'schedule', at: prev }
           else if (weekLeft > 0) {
             // The time is passed (a start ended as it is added: it doesn't count against the week), so the
             // role doesn't start at it once its run is over.
