@@ -272,7 +272,8 @@ button.btn { background: none; font: inherit; cursor: pointer; }
 #pop .ex-row .ex-fields { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
 #pop .ex-row .ex-fields { flex-wrap: nowrap; }
 #pop .ex-row .ex-fields select.ex-model, #pop .ex-row .ex-fields input.ex-bot { flex: 1 1 0; min-width: 0; }
-#pop .ex-row .ex-fields select[hidden] { display: none; }  /* an Antigravity model with no efforts */
+#pop .ex-row .ex-fields select[hidden] { display: none; }
+#pop .ex-row .ex-fields select.ex-effort { flex: 0 0 84px; width: 84px; min-width: 0; }  /* narrow: the model gets the rest */  /* an Antigravity model with no efforts */
 #pop .ex-row .ex-checks { display: flex; flex-direction: column; flex: none; gap: 1px; }
 #pop .ex-row .ex-checks label { font-size: 11px; line-height: 1.15; }
 #pop .ex-row .ex-checks label.fixed { opacity: 0.6; cursor: default; }  /* Antigravity: always a new conversation */
