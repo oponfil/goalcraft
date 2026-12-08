@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=314c8bdc';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=314c8bdc';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=314c8bdc';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=314c8bdc';
-import { runsIn, runStart } from './runs.js?v=314c8bdc';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=cf69de16';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=cf69de16';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=cf69de16';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=cf69de16';
+import { runsIn, runStart } from './runs.js?v=cf69de16';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1581,10 +1581,10 @@ export function mountDashboard(funnels, opts = {}) {
       <div class="ex-top">${APP_LOGOS[e.app] ?? ''}<b class="ex-app">${esc(name)}</b></div></div>`;
     return `<div class="ex-row" data-app="${esc(e.app)}" data-slot="${esc(slot)}">
       <div class="ex-top"><span class="ex-grip" draggable="true" data-tip="${esc(t('launch.drag'))}">⋮⋮</span>${APP_LOGOS[e.app] ?? ''}<b class="ex-app">${esc(name)}</b><input type="checkbox" class="switch ex-on"${e.enabled === false ? '' : ' checked'}></div>
-      <div class="ex-fields">${model}</div>
-      ${grok ? '' : `<div class="ex-checks">
+      <div class="ex-fields">${model}${grok ? '' : `<div class="ex-checks">
       <label data-tip="${esc(t('launch.newChatTip'))}"><input type="checkbox" class="ex-new"${(ag ? e.new_chat === true : e.new_chat !== false) ? ' checked' : ''}>${esc(t('launch.newChat'))}</label>
-      ${ag ? '' : `<label data-tip="${esc(t('launch.fullTip'))}"><input type="checkbox" class="ex-full"${e.full_access === false ? '' : ' checked'}>${esc(t('launch.full'))}</label>`}</div>`}</div>`;
+      ${ag ? '' : `<label data-tip="${esc(t('launch.fullTip'))}"><input type="checkbox" class="ex-full"${e.full_access === false ? '' : ' checked'}>${esc(t('launch.full'))}</label>`}</div>`}</div></div>`;
+  // Two lines an executor: the app, then its model and effort with its ticks beside them, one under the other.
   // Grok Bot has no ticks (its bot has one conversation). Antigravity has New chat only, off unless it was
   // ticked (it went on in the last one before it had the tick, from 2 December 2026): its permissions are
   // its own default mode, which Goalcraft can't change (its model's hint says so).
