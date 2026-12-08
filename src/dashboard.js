@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=bd5f9a18';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=bd5f9a18';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=bd5f9a18';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=bd5f9a18';
-import { runsIn, runStart } from './runs.js?v=bd5f9a18';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=f59b4d1a';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=f59b4d1a';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=f59b4d1a';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=f59b4d1a';
+import { runsIn, runStart } from './runs.js?v=f59b4d1a';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1580,11 +1580,12 @@ export function mountDashboard(funnels, opts = {}) {
     if (e.missing) return `<div class="ex-row missing" data-app="${esc(e.app)}" data-slot="${esc(slot)}" data-tip="${esc(t('launch.notInstalled', APP_NAMES[e.app] ?? e.app, e.missing))}">
       <div class="ex-top">${APP_LOGOS[e.app] ?? ''}<b class="ex-app">${esc(name)}</b></div></div>`;
     return `<div class="ex-row" data-app="${esc(e.app)}" data-slot="${esc(slot)}">
-      <div class="ex-top"><span class="ex-grip" draggable="true" data-tip="${esc(t('launch.drag'))}">⋮⋮</span>${APP_LOGOS[e.app] ?? ''}<b class="ex-app">${esc(name)}</b><input type="checkbox" class="switch ex-on"${e.enabled === false ? '' : ' checked'}></div>
-      <div class="ex-fields">${model}${grok ? '' : `<div class="ex-checks">
-      <label data-tip="${esc(t('launch.newChatTip'))}"><input type="checkbox" class="ex-new"${(ag ? e.new_chat === true : e.new_chat !== false) ? ' checked' : ''}>${esc(t('launch.newChat'))}</label>
-      ${ag ? '' : `<label data-tip="${esc(t('launch.fullTip'))}"><input type="checkbox" class="ex-full"${e.full_access === false ? '' : ' checked'}>${esc(t('launch.full'))}</label>`}</div>`}</div></div>`;
-  // Two lines an executor: the app, then its model and effort with its ticks beside them, one under the other.
+      <div class="ex-top"><input type="checkbox" class="switch ex-on"${e.enabled === false ? '' : ' checked'}><span class="ex-grip" draggable="true" data-tip="${esc(t('launch.drag'))}">⋮⋮</span>${APP_LOGOS[e.app] ?? ''}<b class="ex-app">${esc(name)}</b>${grok || ag ? '' : `
+      <label class="ex-tick" data-tip="${esc(t('launch.fullTip'))}"><input type="checkbox" class="ex-full"${e.full_access === false ? '' : ' checked'}>${esc(t('launch.full'))}</label>`}</div>
+      <div class="ex-fields">${model}${grok ? '' : `
+      <label class="ex-tick" data-tip="${esc(t('launch.newChatTip'))}"><input type="checkbox" class="ex-new"${(ag ? e.new_chat === true : e.new_chat !== false) ? ' checked' : ''}>${esc(t('launch.newChat'))}</label>`}</div></div>`;
+  // Two lines an executor: its switch first and the app, Full access at the right; then its model and
+  // effort, New chat at the right.
   // Grok Bot has no ticks (its bot has one conversation). Antigravity has New chat only, off unless it was
   // ticked (it went on in the last one before it had the tick, from 2 December 2026): its permissions are
   // its own default mode, which Goalcraft can't change (its model's hint says so).

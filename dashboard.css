@@ -262,7 +262,8 @@ button.btn { background: none; font: inherit; cursor: pointer; }
 #pop .ex-row { padding: 6px 8px; border: 2px solid var(--border); background: rgba(0, 0, 0, 0.15); }
 #pop .ex-row .ex-top { display: flex; align-items: center; gap: 8px; }
 #pop .ex-row .ex-top svg { flex: none; }
-#pop .ex-row .ex-top .ex-on { margin-left: auto; }
+#pop .ex-row .ex-top .ex-tick, #pop .ex-row .ex-fields .ex-tick { margin-left: auto; flex: none; }
+#pop .ex-row .ex-tick { min-width: 104px; }  /* the two ticks in one column */
 #pop .ex-row .ex-grip { cursor: grab; color: var(--muted); letter-spacing: -1px; padding-right: 3px; user-select: none; }
 #pop .ex-row .ex-grip:active { cursor: grabbing; }
 #pop .ex-row.dragging { opacity: 0.5; }
@@ -274,9 +275,6 @@ button.btn { background: none; font: inherit; cursor: pointer; }
 #pop .ex-row .ex-fields select.ex-model, #pop .ex-row .ex-fields input.ex-bot { flex: 1 1 0; min-width: 0; }
 #pop .ex-row .ex-fields select[hidden] { display: none; }
 #pop .ex-row .ex-fields select.ex-effort { flex: 0 0 84px; width: 84px; min-width: 0; }  /* narrow: the model gets the rest */  /* an Antigravity model with no efforts */
-#pop .ex-row .ex-checks { display: flex; flex-direction: column; flex: none; gap: 1px; }
-#pop .ex-row .ex-checks label { font-size: 11px; line-height: 1.15; }
-#pop .ex-row .ex-checks label.fixed { opacity: 0.6; cursor: default; }  /* Antigravity: always a new conversation */
 #pop .ex-row label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; cursor: pointer; }
 #pop .ex-row label input { margin: 0; accent-color: #F2C14E; }
 #pop .ex-row .ex-note { color: var(--muted); font-size: 12px; width: 100%; }

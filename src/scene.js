@@ -1,7 +1,7 @@
-import { agentInfo, plural } from './data.js?v=bd5f9a18';
-import { drawStanding, drawLying, drawBoss, drawBossLying, drawSitting, drawBossSitting, drawPause, drawSpyglass, collectLogos, drawLogos, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, drawHammer, drawSword, drawRollingPin, drawBubble, BUBBLE_STEP, HEAD_TOP, BOSS_TOP, line, P, MINER_H } from './sprites.js?v=bd5f9a18';
-import { themeOf } from './themes.js?v=bd5f9a18';
-import { t as tr, lang, fmtDuration, flowUnit } from './i18n.js?v=bd5f9a18';
+import { agentInfo, plural } from './data.js?v=f59b4d1a';
+import { drawStanding, drawLying, drawBoss, drawBossLying, drawSitting, drawBossSitting, drawPause, drawSpyglass, collectLogos, drawLogos, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, drawHammer, drawSword, drawRollingPin, drawBubble, BUBBLE_STEP, HEAD_TOP, BOSS_TOP, line, P, MINER_H } from './sprites.js?v=f59b4d1a';
+import { themeOf } from './themes.js?v=f59b4d1a';
+import { t as tr, lang, fmtDuration, flowUnit } from './i18n.js?v=f59b4d1a';
 
 // Logical (pixel-art) layout of one funnel column. Funnels have 2-5 tanks with a mining zone above
 // each tank and one more below the last (the output zone, where results come out into flasks).
