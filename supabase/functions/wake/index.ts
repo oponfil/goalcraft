@@ -69,6 +69,28 @@ function grokBot(chat: string | null): { app: string, session: string } | null {
   return id ? { app: 'grok', session: id } : null
 }
 
+// The Grok agents whose use the script reads: those whose last chat is a bot in Grok Bot, and every role
+// with a bot picked in its Launch, whatever app its last run was on. A run on another app had taken the
+// role off the list, and its Grok use of the last two days went from the board (the supervisor in
+// job-search, 8.12.2026: a Run now on Claude at 13:07, and Monday's 10:00 run on Grok lost its cost).
+async function grokAgents(admin: any, user: string, since: string) {
+  const [presence, bots, funnels] = await Promise.all([
+    admin.from('presence').select('funnel_id, agent, chat_url').eq('user_id', user).gte('updated_at', since),
+    admin.from('role_executors').select('funnel_id, agent, bot_id').eq('user_id', user).eq('app', 'grok').not('bot_id', 'is', null),
+    admin.from('funnels').select('id, key').eq('user_id', user),
+  ])
+  if (presence.error || bots.error || funnels.error) return null
+  const keys = new Map((funnels.data ?? []).map((f: any) => [f.id, f.key]))
+  const out = new Map<string, { funnel_id: string, key: string, agent: string, session: string }>()
+  const add = (r: any, bot: string | null | undefined) => {
+    const key = keys.get(r.funnel_id)
+    if (bot && key) out.set(`${r.funnel_id}|${r.agent}|${bot}`, { funnel_id: r.funnel_id, key, agent: r.agent, session: bot })
+  }
+  for (const p of presence.data ?? []) add(p, grokBot(p.chat_url)?.session)
+  for (const e of bots.data ?? []) add(e, /^[A-Za-z0-9_-]{1,128}$/.test(e.bot_id) ? e.bot_id : null)
+  return [...out.values()]
+}
+
 // A Kimi agent: it works in the Kimi app (Work) on this computer (its link is kimi://, or, from before
 // agents sent one, it has none and a name like "kimi-search"), where the script reads what it uses
 // from the app's conversation records (it finds them by the agent's own calls). The app has no way to
@@ -167,17 +189,27 @@ async function saveUsage(user: string, keyId: string, body: any) {
   })
   // replace_from: the script sends all it read of these days, so what it sent before for them goes:
   // what this computer sent (and rows from before computers were told apart; their computer sends them again).
+  // Grok's rows go only by replace_apps below.
   const from = time(body?.replace_from)
   if (from) {
     const { error: e } = await admin.from('agent_usage').delete().eq('user_id', user).gte('ended_at', from)
-      .or(`wake_key_id.eq.${keyId},wake_key_id.is.null`)
+      .or(`wake_key_id.eq.${keyId},wake_key_id.is.null`).neq('app', 'grok')
     if (e) return json({ error: 'failed' }, 500)
     // replace_apps: apps whose use is one account read alike from every computer (Grok Bot), each splitting
-    // it at its own readings: what any computer sent of them since goes, so it's counted once.
+    // it at its own readings: what any computer sent of them since goes, so it's counted once. Only the
+    // rows of the agents the script reads it for (the list it was given): those it sends again now; any
+    // other agent's stay as they are.
     const apps = Array.isArray(body?.replace_apps) ? body.replace_apps.filter((a: unknown) => a === 'grok') : []
     if (apps.length) {
-      const { error: e2 } = await admin.from('agent_usage').delete().eq('user_id', user).gte('ended_at', from).in('app', apps)
-      if (e2) return json({ error: 'failed' }, 500)
+      const grok = await grokAgents(admin, user, new Date(Date.now() - 7 * 24 * 3600e3).toISOString())
+      if (!grok) return json({ error: 'failed' }, 500)
+      const byFunnel = new Map<string, string[]>()
+      for (const g of grok) byFunnel.set(g.funnel_id, [...new Set([...(byFunnel.get(g.funnel_id) ?? []), g.agent])])
+      for (const [funnel, agents] of byFunnel) {
+        const { error: e2 } = await admin.from('agent_usage').delete().eq('user_id', user).gte('ended_at', from)
+          .eq('app', 'grok').eq('funnel_id', funnel).in('agent', agents)
+        if (e2) return json({ error: 'failed' }, 500)
+      }
     }
   }
   if (ok.length) {
@@ -245,14 +277,15 @@ Deno.serve(async (req) => {
   if (params.has('agents')) {
     const { data, error } = await admin.from('presence').select('agent, chat_url, funnels (key)')
       .eq('user_id', user).gte('updated_at', iso(now - 7 * 24 * 3600e3))
-    if (error) return json({ error: 'failed' }, 500)
+    const grok = await grokAgents(admin, user, iso(now - 7 * 24 * 3600e3))
+    if (error || !grok) return json({ error: 'failed' }, 500)
     // Gemini agents with no chat link the script can resume: it looks for them in Google Antigravity,
-    // in the conversations that mention their name and funnel. Grok agents by their bot in Grok Bot,
-    // Kimi agents in the Kimi app.
-    return json({ agents: (data ?? []).flatMap((p: any) => {
-      const s = resumable(p) ?? grokBot(p.chat_url) ?? kimiApp(p)
+    // in the conversations that mention their name and funnel. Grok agents by their bot in Grok Bot
+    // (grokAgents), Kimi agents in the Kimi app.
+    return json({ agents: [...(data ?? []).flatMap((p: any) => {
+      const s = resumable(p) ?? (grokBot(p.chat_url) ? null : kimiApp(p))
       return s ? [{ agent: p.agent, funnel_id: p.funnels?.key, ...s }] : []
-    }) })
+    }), ...grok.map((g) => ({ agent: g.agent, funnel_id: g.key, app: 'grok', session: g.session }))] })
   }
 
   const [presence, messages, answers, wakes, replies] = await Promise.all([
