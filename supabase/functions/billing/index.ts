@@ -28,7 +28,8 @@ const json = (body: unknown, status = 200) =>
 async function polar(path: string, body?: unknown) {
   const res = await fetch(API + path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { authorization: `Bearer ${Deno.env.get('POLAR_ACCESS_TOKEN')}`, 'content-type': 'application/json' },
+    // Pinned, so Polar's next default version (2027-01 from 11 January 2027) doesn't change what it answers.
+    headers: { authorization: `Bearer ${Deno.env.get('POLAR_ACCESS_TOKEN')}`, 'content-type': 'application/json', 'polar-version': '2026-10' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const data = await res.json().catch(() => ({}))
