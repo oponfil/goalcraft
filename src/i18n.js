@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=5c530809';
-import vi from './lang/vi.js?v=5c530809';
-import ja from './lang/ja.js?v=5c530809';
-import pt from './lang/pt.js?v=5c530809';
-import tr from './lang/tr.js?v=5c530809';
-import ko from './lang/ko.js?v=5c530809';
+import es from './lang/es.js?v=314c8bdc';
+import vi from './lang/vi.js?v=314c8bdc';
+import ja from './lang/ja.js?v=314c8bdc';
+import pt from './lang/pt.js?v=314c8bdc';
+import tr from './lang/tr.js?v=314c8bdc';
+import ko from './lang/ko.js?v=314c8bdc';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -533,7 +533,7 @@ const STRINGS = {
   // Antigravity started from outside with no model runs on its own default, not the one picked in its window (26.11.2026).
   'launch.agDefault': L('default (Hydrogen High)', 'по умолчанию (Hydrogen High)'),
   'launch.modelTip': L('The model. As in the app: the one chosen in the app itself.', 'Модель. «Как в приложении» — та, что выбрана в самом приложении.'),
-  'launch.agModelTip': L('The model and how hard it thinks (Antigravity takes them as one name, e.g. Gemini 4 Neon (High); a model with no efforts, such as an Orchestrator, has none to pick). Default: Antigravity\'s own for a conversation started from outside, Gemini 4 Hydrogen (High), whatever model is picked in its window. Each run is a new conversation (Goalcraft can\'t go on in one of Antigravity\'s), and it may do what Antigravity\'s default permission mode allows (Settings, Permissions, This computer; Turbo for full access): Goalcraft can\'t change it.', 'Модель и уровень рассуждений (Antigravity получает их одним названием, например Gemini 4 Neon (High); у модели без уровней, как Orchestrator, выбирать нечего). «По умолчанию» — та, на которой Antigravity сам запускает беседу снаружи: Gemini 4 Hydrogen (High), какая бы модель ни была выбрана в его окне. Каждый запуск — новая беседа (продолжать беседы Antigravity Goalcraft не умеет), а права — те, что даёт режим Antigravity по умолчанию (Settings, Permissions, This computer; для полного доступа — Turbo): изменить их Goalcraft не может.'),
+  'launch.agModelTip': L('The model and how hard it thinks (Antigravity takes them as one name, e.g. Gemini 4 Neon (High); a model with no efforts, such as an Orchestrator, has none to pick). Default: Antigravity\'s own for a conversation started from outside, Gemini 4 Hydrogen (High), whatever model is picked in its window. A run may do what Antigravity\'s default permission mode allows (Settings, Permissions, This computer; Turbo for full access): Goalcraft can\'t change it.', 'Модель и уровень рассуждений (Antigravity получает их одним названием, например Gemini 4 Neon (High); у модели без уровней, как Orchestrator, выбирать нечего). «По умолчанию» — та, на которой Antigravity сам запускает беседу снаружи: Gemini 4 Hydrogen (High), какая бы модель ни была выбрана в его окне. Права у запуска — те, что даёт режим Antigravity по умолчанию (Settings, Permissions, This computer; для полного доступа — Turbo): изменить их Goalcraft не может.'),
   'launch.effort': L('How hard it thinks (effort). As in the app: as set there.', 'Уровень рассуждений (effort). «Как в приложении» — как выставлено там.'),
   'launch.turnOn': L('Turn on', 'Включить'),
   'launch.turnOff': L('Turn off', 'Выключить'),
