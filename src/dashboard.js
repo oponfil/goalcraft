@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=5101bd5b';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=5101bd5b';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=5101bd5b';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=5101bd5b';
-import { runsIn, runStart } from './runs.js?v=5101bd5b';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=a60ec5ff';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=a60ec5ff';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=a60ec5ff';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=a60ec5ff';
+import { runsIn, runStart } from './runs.js?v=a60ec5ff';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -809,26 +809,27 @@ export function mountDashboard(funnels, opts = {}) {
       const p = PLAN_PRICES[l.key.split(':')[0]]?.[l.plan], [name, usd, from] = Array.isArray(p) ? p : [l.plan, p, false];
       return usd ? t(from ? 'spend.planFrom' : 'spend.planPrice', name, '$' + money[usd % 1 ? 1 : 0].format(usd)) : t('spend.planName', name);
     };
-    const usedTip = l => { const r = rateOf(l); return [r ? t('spend.usedUsd', fmtCost(used(l) / r), fmtCost(100 / r)) : t('spend.usedUsdNone'), planLine(l)].filter(Boolean).join('\n'); };
+    const usedTip = l => { const r = rateOf(l); return [r ? t('spend.usedUsd', fmtCost(used(l) / r), fmtCost(100 / r)) : t('spend.usedUsdNone'), planLine(l), costTip(l)].filter(Boolean).join('\n'); };
     // Its switch, last: on, Goalcraft may start roles on it; off, on none (Kimi has none: Goalcraft doesn't
     // start Kimi). An off line is dimmed.
     const switchHtml = l => !STARTABLE.has(l.key) ? '<span></span>'
       : `<label class="q-on" data-tip="${esc(t(offQuotas.has(l.key) ? 'spend.quotaOff' : 'spend.quotaOn', LIMIT_NAMES[l.key] ?? l.key))}"><input type="checkbox" class="switch q-switch" data-q="${esc(l.key)}"${offQuotas.has(l.key) ? '' : ' checked'}></label>`;
-    // On hover of its name or bar, the quota until its reset: where it will be, and the roles that will run
-    // on it until then, each with its runs, their $ and what they take of it, the most first.
+    // On hover of its name, the quota until its reset: when that is and where it will be then. On its bar
+    // also the runs to come until then, by role: each one's runs, their $ and what they take of it, the
+    // dearest first (on one quota, the most $ is the most of it).
     const MAX_ROLES = 8;
+    const quotaHead = (l, name, f) => `<div class="qt-head">${esc(l.resets ? t('spend.qtHead', name, resetFmt.format(nextReset(l))) : name)}</div>${f ? `<div class="qt-line">${esc(fcTip(f))}</div>` : ''}`;
     const quotaTip = (l, name, f) => {
       const roles = [...plan.values()].map(p => ({ name: p.name, pct: p.q.get(l.key) ?? 0, r: p.byQ.get(l.key) }))
-        .filter(x => x.r?.runs >= 0.5 || x.pct >= 0.05).sort((a, b) => b.pct - a.pct || (b.r?.usd ?? 0) - (a.r?.usd ?? 0));
+        .filter(x => x.r?.runs >= 0.5 || x.pct >= 0.05).sort((a, b) => (b.r?.usd ?? 0) - (a.r?.usd ?? 0) || b.pct - a.pct);
       const cells = (who, runs, usd, pct, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(who)}</td><td>${esc(String(Math.round(runs)))}</td><td>${esc(fmtCost(usd))}</td><td>+${esc(fmtPercent(pct))}</td></tr>`;
       const shown = roles.slice(0, MAX_ROLES), rest = roles.slice(MAX_ROLES), sum = (list, g) => list.reduce((n, x) => n + g(x), 0);
       const table = roles.length
-        ? `<table class="qt"><tr><th></th><th>${esc(t('spend.qtRuns'))}</th><th>$</th><th>${esc(t('spend.qtQuota'))}</th></tr>${shown.map(x => cells(x.name, x.r?.runs ?? 0, x.r?.usd ?? 0, x.pct)).join('')}${rest.length ? cells(t('spend.qtMore', rest.length), sum(rest, x => x.r?.runs ?? 0), sum(rest, x => x.r?.usd ?? 0), sum(rest, x => x.pct), 'more') : ''}</table>`
+        ? `<div class="qt-title">${esc(t('spend.qtTitle'))}</div><table class="qt"><tr><th></th><th>${esc(t('spend.qtRuns'))}</th><th>$</th><th>${esc(t('spend.qtQuota'))}</th></tr>${shown.map(x => cells(x.name, x.r?.runs ?? 0, x.r?.usd ?? 0, x.pct)).join('')}${rest.length ? cells(t('spend.qtMore', rest.length), sum(rest, x => x.r?.runs ?? 0), sum(rest, x => x.r?.usd ?? 0), sum(rest, x => x.pct), 'more') : ''}</table>`
         : `<div class="qt-none">${esc(t('spend.qtNone'))}</div>`;
-      const head = l.resets ? t('spend.qtHead', name, resetFmt.format(nextReset(l))) : name;
-      return `<div class="qt-head">${esc(head)}</div>${[fcTip(f), costTip(l)].filter(Boolean).map(x => `<div class="qt-line">${esc(x)}</div>`).join('')}${table}`;
+      return quotaHead(l, name, f) + table;
     };
-    const row = (logo, name, l, bar, f, tip) => `<li${offQuotas.has(l.key) ? ' class="off"' : ''}><span class="who" data-tip-html="${esc(quotaTip(l, name, f))}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
+    const row = (logo, name, l, bar, f, tip) => `<li${offQuotas.has(l.key) ? ' class="off"' : ''}><span class="who" data-tip-html="${esc(quotaHead(l, name, f))}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
         ${bar}<b${usedTip(l) ? ` class="usd" data-tip="${esc(usedTip(l))}"` : ''}>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span>${switchHtml(l)}</li>`;
     const sorted = list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
     // Antigravity's two quotas (Gemini; Claude and GPT) are a line each, as two plans.

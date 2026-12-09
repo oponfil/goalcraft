@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=5101bd5b';
-import vi from './lang/vi.js?v=5101bd5b';
-import ja from './lang/ja.js?v=5101bd5b';
-import pt from './lang/pt.js?v=5101bd5b';
-import tr from './lang/tr.js?v=5101bd5b';
-import ko from './lang/ko.js?v=5101bd5b';
+import es from './lang/es.js?v=a60ec5ff';
+import vi from './lang/vi.js?v=a60ec5ff';
+import ja from './lang/ja.js?v=a60ec5ff';
+import pt from './lang/pt.js?v=a60ec5ff';
+import tr from './lang/tr.js?v=a60ec5ff';
+import ko from './lang/ko.js?v=a60ec5ff';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -389,6 +389,7 @@ const STRINGS = {
   'spend.runs': L((n) => `${n} run${n === 1 ? '' : 's'}`, (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'запуск' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'запуска' : 'запусков'}`, (n) => `${n} 次运行`, (n) => `${n} ครั้ง`),
   'spend.limits': L('Limits', 'Лимиты', '额度', 'โควตา'),
   'spend.qtHead': L((q, d) => `${q} · resets ${d}`, (q, d) => `${q} · сброс ${d}`),
+  'spend.qtTitle': L('Runs to come until the reset, by role', 'Будущие запуски до сброса, по ролям'),
   'spend.qtRuns': L('Runs', 'Запуски'),
   'spend.qtQuota': L('Of it', 'Квоты'),
   'spend.qtMore': L((n) => `… ${n} more`, (n) => `… ещё ${n}`),
@@ -416,7 +417,7 @@ const STRINGS = {
   'spend.quotaOn': L(q => `On: Goalcraft may start agents on ${q}. Click to turn it off`, q => `Включено: Goalcraft может запускать агентов на ${q}. Нажмите, чтобы выключить`),
   'spend.quotaOff': L(q => `Off: Goalcraft starts no agents on ${q}. Click to turn it on`, q => `Выключено: Goalcraft не запускает агентов на ${q}. Нажмите, чтобы включить`),
   'spend.usedUsdNone': L('In $: not known yet, no runs on this quota here since it reset', 'В долларах пока неизвестно: с последнего сброса здесь не было запусков на этой квоте'),
-  'spend.limitCost': L((c, d) => `Goalcraft's agents since ${d}:\n${c} at API prices`, (c, d) => `Агенты Goalcraft с ${d}:\n${c} по ценам API`, (c, d) => `Goalcraft 智能体自 ${d} 起：\n按 API 价格 ${c}`, (c, d) => `เอเจนต์ Goalcraft ตั้งแต่ ${d}:\n${c} ตามราคา API`),
+  'spend.limitCost': L((c, d) => `Goalcraft's agents since ${d}: ${c} at API prices`, (c, d) => `Агенты Goalcraft с ${d}: ${c} по ценам API`, (c, d) => `Goalcraft 智能体自 ${d} 起：按 API 价格 ${c}`, (c, d) => `เอเจนต์ Goalcraft ตั้งแต่ ${d}: ${c} ตามราคา API`),
   'spend.resetsAt': L((d) => `resets ${d}`, (d) => `сброс ${d}`, (d) => `${d} 重置`, (d) => `รีเซ็ต ${d}`),
   'spend.none': L('No spending yet: it comes from the wake script on your computer, which reads it from your agents\' apps.', 'Расхода пока нет: его присылает скрипт пробуждения на вашем компьютере, читая его из приложений агентов.', '还没有消耗记录：它来自你电脑上的唤醒脚本，从智能体的应用中读取。', 'ยังไม่มีค่าใช้จ่าย: สคริปต์ปลุกบนคอมพิวเตอร์ของคุณจะส่งมา โดยอ่านจากแอปของเอเจนต์'),
   'wake.title': L('Wake scripts', 'Скрипты пробуждения', '唤醒脚本', 'สคริปต์ปลุก'),
