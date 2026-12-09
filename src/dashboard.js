@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=4761f3fe';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=4761f3fe';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=4761f3fe';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=4761f3fe';
-import { runsIn, runStart } from './runs.js?v=4761f3fe';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=adec2a61';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=adec2a61';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=adec2a61';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=adec2a61';
+import { runsIn, runStart } from './runs.js?v=adec2a61';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1221,7 +1221,7 @@ export function mountDashboard(funnels, opts = {}) {
   let drag = null;
   track.addEventListener('pointerdown', e => {
     const el = e.target.closest('.col-title');
-    if (!el || e.target.closest('.tasks-btn, .fold-btn')) return;
+    if (!el || e.target.closest('.tasks-btn, button.fold-btn')) return;
     drag = { from: +el.dataset.fi, x0: e.clientX, moved: false };
     track.setPointerCapture(e.pointerId);
   });
