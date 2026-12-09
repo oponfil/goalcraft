@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=f59b4d1a';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=f59b4d1a';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=f59b4d1a';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=f59b4d1a';
-import { runsIn, runStart } from './runs.js?v=f59b4d1a';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=9504c3cb';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=9504c3cb';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=9504c3cb';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=9504c3cb';
+import { runsIn, runStart } from './runs.js?v=9504c3cb';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -2074,9 +2074,10 @@ export function mountDashboard(funnels, opts = {}) {
       const error = await opts.onMessage(a, text);
       if (error) { msg.textContent = error; send.disabled = false; return; }
       box.value = ''; setDraft(box.dataset.draft, ''); send.disabled = false;
-      msg.textContent = t('board.messageSent', a.name || (a.sup ? t('board.supervisorName', a.f.title) : agentInfo(a.agent, { provider: a.provider, chat: a.chat, app: a.usage?.app }).name)); msg.className = 'pop-msg ok';
       // The demo has no agent to read it: a moment later it answers back as a real one would.
       if (!opts.live) setTimeout(() => { a.replies = [...(a.replies || []), { id: 'demo-' + Date.now(), question: null, answer: text, reply: t('demo.reply') }]; }, 1500);
+      // Sent: the card closes (the person asked for it, 9.12.2026: nothing more to do in it).
+      if (pop.contains(send)) hidePop();
     });
   }
 
@@ -2101,14 +2102,14 @@ export function mountDashboard(funnels, opts = {}) {
         // (back at work); a sleeping one keeps sleeping, its bubble gone.
         const asked = a.questions.find(q => q.id === block.dataset.qid)?.question;
         a.questions = a.questions.filter(q => q.id !== block.dataset.qid);
+        const shown = pop.contains(block);  // this card still open (not closed or another opened meanwhile)
         (block.closest('.ask-item') ?? block).remove();
         // The demo has no agent to reply: a moment later it answers back as a real one would.
         if (!opts.live) setTimeout(() => { a.replies = [...(a.replies || []), { id: 'demo-' + Date.now(), question: asked, answer: text, reply: t('demo.reply') }]; }, 1200);
         if (a.questions.length) return;
-        // None left: the block goes, the card stays; a waiting agent takes the answers at once.
-        pop.querySelector('.asks')?.remove();
-        pop.querySelector('.write')?.removeAttribute('hidden');
+        // None left: the card closes; a waiting agent takes the answers at once.
         if (a.state !== 'sleep') a.state = 'work';
+        if (shown) hidePop();
       });
     });
   }

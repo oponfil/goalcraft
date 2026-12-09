@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=f59b4d1a';
-import vi from './lang/vi.js?v=f59b4d1a';
-import ja from './lang/ja.js?v=f59b4d1a';
-import pt from './lang/pt.js?v=f59b4d1a';
-import tr from './lang/tr.js?v=f59b4d1a';
-import ko from './lang/ko.js?v=f59b4d1a';
+import es from './lang/es.js?v=9504c3cb';
+import vi from './lang/vi.js?v=9504c3cb';
+import ja from './lang/ja.js?v=9504c3cb';
+import pt from './lang/pt.js?v=9504c3cb';
+import tr from './lang/tr.js?v=9504c3cb';
+import ko from './lang/ko.js?v=9504c3cb';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
