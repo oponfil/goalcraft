@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=a60ec5ff';
-import vi from './lang/vi.js?v=a60ec5ff';
-import ja from './lang/ja.js?v=a60ec5ff';
-import pt from './lang/pt.js?v=a60ec5ff';
-import tr from './lang/tr.js?v=a60ec5ff';
-import ko from './lang/ko.js?v=a60ec5ff';
+import es from './lang/es.js?v=cf698363';
+import vi from './lang/vi.js?v=cf698363';
+import ja from './lang/ja.js?v=cf698363';
+import pt from './lang/pt.js?v=cf698363';
+import tr from './lang/tr.js?v=cf698363';
+import ko from './lang/ko.js?v=cf698363';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -389,7 +389,8 @@ const STRINGS = {
   'spend.runs': L((n) => `${n} run${n === 1 ? '' : 's'}`, (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'запуск' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'запуска' : 'запусков'}`, (n) => `${n} 次运行`, (n) => `${n} ครั้ง`),
   'spend.limits': L('Limits', 'Лимиты', '额度', 'โควตา'),
   'spend.qtHead': L((q, d) => `${q} · resets ${d}`, (q, d) => `${q} · сброс ${d}`),
-  'spend.qtTitle': L('Runs to come until the reset, by role', 'Будущие запуски до сброса, по ролям'),
+  'spend.qtTitle': L('Runs to come until the reset', 'Будущие запуски до сброса'),
+  'spend.qtRole': L('Role', 'Роль'),
   'spend.qtRuns': L('Runs', 'Запуски'),
   'spend.qtQuota': L('Of it', 'Квоты'),
   'spend.qtMore': L((n) => `… ${n} more`, (n) => `… ещё ${n}`),

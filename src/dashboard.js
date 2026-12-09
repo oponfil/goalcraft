@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=a60ec5ff';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=a60ec5ff';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=a60ec5ff';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=a60ec5ff';
-import { runsIn, runStart } from './runs.js?v=a60ec5ff';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=cf698363';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=cf698363';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=cf698363';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=cf698363';
+import { runsIn, runStart } from './runs.js?v=cf698363';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -825,7 +825,7 @@ export function mountDashboard(funnels, opts = {}) {
       const cells = (who, runs, usd, pct, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(who)}</td><td>${esc(String(Math.round(runs)))}</td><td>${esc(fmtCost(usd))}</td><td>+${esc(fmtPercent(pct))}</td></tr>`;
       const shown = roles.slice(0, MAX_ROLES), rest = roles.slice(MAX_ROLES), sum = (list, g) => list.reduce((n, x) => n + g(x), 0);
       const table = roles.length
-        ? `<div class="qt-title">${esc(t('spend.qtTitle'))}</div><table class="qt"><tr><th></th><th>${esc(t('spend.qtRuns'))}</th><th>$</th><th>${esc(t('spend.qtQuota'))}</th></tr>${shown.map(x => cells(x.name, x.r?.runs ?? 0, x.r?.usd ?? 0, x.pct)).join('')}${rest.length ? cells(t('spend.qtMore', rest.length), sum(rest, x => x.r?.runs ?? 0), sum(rest, x => x.r?.usd ?? 0), sum(rest, x => x.pct), 'more') : ''}</table>`
+        ? `<div class="qt-title">${esc(t('spend.qtTitle'))}</div><table class="qt"><tr><th>${esc(t('spend.qtRole'))}</th><th>${esc(t('spend.qtRuns'))}</th><th>$</th><th>${esc(t('spend.qtQuota'))}</th></tr>${shown.map(x => cells(x.name, x.r?.runs ?? 0, x.r?.usd ?? 0, x.pct)).join('')}${rest.length ? cells(t('spend.qtMore', rest.length), sum(rest, x => x.r?.runs ?? 0), sum(rest, x => x.r?.usd ?? 0), sum(rest, x => x.pct), 'more') : ''}</table>`
         : `<div class="qt-none">${esc(t('spend.qtNone'))}</div>`;
       return quotaHead(l, name, f) + table;
     };
