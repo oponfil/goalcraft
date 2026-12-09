@@ -1,12 +1,14 @@
-import { agentInfo, plural } from './data.js?v=a6d4a81c';
-import { drawStanding, drawLying, drawBoss, drawBossLying, drawSitting, drawBossSitting, drawPause, drawSpyglass, collectLogos, drawLogos, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, drawHammer, drawSword, drawRollingPin, drawBubble, BUBBLE_STEP, HEAD_TOP, BOSS_TOP, line, P, MINER_H } from './sprites.js?v=a6d4a81c';
-import { themeOf } from './themes.js?v=a6d4a81c';
-import { t as tr, lang, fmtDuration, flowUnit } from './i18n.js?v=a6d4a81c';
+import { agentInfo, plural } from './data.js?v=4ff28206';
+import { drawStanding, drawLying, drawBoss, drawBossLying, drawSitting, drawBossSitting, drawPause, drawSpyglass, collectLogos, drawLogos, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, drawHammer, drawSword, drawRollingPin, drawBubble, BUBBLE_STEP, HEAD_TOP, BOSS_TOP, line, P, MINER_H } from './sprites.js?v=4ff28206';
+import { themeOf } from './themes.js?v=4ff28206';
+import { t as tr, lang, fmtDuration, flowUnit } from './i18n.js?v=4ff28206';
 
 // Logical (pixel-art) layout of one funnel column. Funnels have 2-5 tanks with a mining zone above
 // each tank and one more below the last (the output zone, where results come out into flasks).
 // The scene is tall enough for 5 tanks; shorter funnels end higher up. Titles live in the page header.
 export const CW = 200;
+// A folded funnel: a narrow strip with its name written down it, the funnel hidden (the viewer's choice).
+export const FOLD_W = 28;
 // ZH: the height of a work zone between two tanks, the same as from the supervisor's platform down to
 // the first tank. A zone with more than two agents is taller: a tier more, TIER_H high, for each two
 // more, up to MAX_TIERS (six agents). Tiers are only how the board draws them: agents just have a
@@ -150,8 +152,10 @@ function rng(seed) {
 
 export class Scene {
   // live: the agents report counts and states; nothing is simulated, agents keep their state.
-  constructor(canvas, funnels, { live = false, heaps = null, grow = false, from = null } = {}) {
+  constructor(canvas, funnels, { live = false, heaps = null, grow = false, from = null, folded = new Set() } = {}) {
     this.live = live;
+    // The funnels folded to a strip, by id (live) or title (demo): the board's set, kept in the browser.
+    this.folded = folded;
     this.grow = grow;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
@@ -226,7 +230,26 @@ export class Scene {
   }
 
   fi(f) { return this.funnels.indexOf(f); }
-  cx(fi) { return fi * CW + CW / 2; }
+  isFolded(f) { return !!f && this.folded.has(f.id ?? f.title); }
+  colW(fi) { return this.isFolded(this.funnels[fi]) ? FOLD_W : CW; }
+  // Where a column starts: the columns before it side by side, folded ones narrow.
+  x0(fi) { let x = 0; for (let i = 0; i < fi; i++) x += this.colW(i); return x; }
+  width() { return this.x0(this.funnels.length); }
+  cx(fi) { return this.x0(fi) + this.colW(fi) / 2; }
+  // The gap between columns nearest to x (dragging a title): its index, 0 to the number of funnels.
+  gapAt(x) {
+    let best = 0;
+    for (let i = 1; i <= this.funnels.length; i++) if (Math.abs(this.x0(i) - x) < Math.abs(this.x0(best) - x)) best = i;
+    return best;
+  }
+  // Fold a funnel to a strip, or open it again.
+  setFolded(f, on) {
+    const key = f.id ?? f.title;
+    if (on) this.folded.add(key); else this.folded.delete(key);
+    for (const a of this.agents) if (a.f === f) { a.noteAt = null; a.bubble = null; }
+    this.floaters = [];
+    if (this.scale) this.resize(this.scale, this.dpr);
+  }
   spot(a, kind) {
     if (a.sup) {
       const cx = this.cx(this.fi(a.f)), left = cx - DECK_HALF, right = cx + DECK_HALF - 20;
@@ -261,7 +284,7 @@ export class Scene {
 
   resize(scale, dpr) {
     this.scale = scale; this.dpr = dpr; this.S = scale * dpr;
-    const w = this.funnels.length * CW;
+    const w = this.width();
     this.lo.width = this.bg.width = w * RES; this.lo.height = this.bg.height = this.H * RES;
     this.canvas.style.width = w * scale + 'px';
     this.canvas.style.height = this.H * scale + 'px';
@@ -297,12 +320,20 @@ export class Scene {
   // Static layer: backdrop, pipes, the platform on top, tanks' outlines.
   drawBackground() {
     const c = this.bg.getContext('2d'), r = rng(42);
-    const w = this.funnels.length * CW;
+    const w = this.width();
     c.setTransform(RES, 0, 0, RES, 0, 0);
     c.fillStyle = '#1B1714'; c.fillRect(0, 0, w, this.H);
     this.funnels.forEach((f, fi) => {
       const cx = this.cx(fi), n = f.stages.length, theme = themeOf(f), g = f.geo;
-      theme.backdrop(c, fi * CW, CW, this.H, r);
+      // Folded: only its backdrop, darker, with a line on each side to part it from its neighbours.
+      if (this.isFolded(f)) {
+        const x0 = this.x0(fi);
+        theme.backdrop(c, x0, FOLD_W, this.H, r);
+        c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x0, 0, FOLD_W, this.H);
+        c.fillStyle = theme.frame; c.fillRect(x0, 0, 1, this.H); c.fillRect(x0 + FOLD_W - 1, 0, 1, this.H);
+        return;
+      }
+      theme.backdrop(c, this.x0(fi), CW, this.H, r);
       for (let k = -1; k < n; k++) {
         // No room around a zone: agents work in the open, on top of the tank below.
         const y = g.zoneTop(k);
@@ -315,7 +346,7 @@ export class Scene {
         // On top: the pipe goes on up to the supervisor's platform, with the funnel's documents on it.
         if (k < 0) {
           this.pipe(c, cx, DECK_Y + 1, y + 4, theme);
-          this.deck(c, fi * CW, theme);
+          this.deck(c, this.x0(fi), theme);
           if (f.guide_url) this.guideDoc(c, cx + GUIDE_X + 1, DOC_Y);
           if (f.source_url) this.sheets(c, cx + SHEET_X + 1, DOC_Y);
         }
@@ -343,12 +374,13 @@ export class Scene {
   // The column's backdrop for a strip h logical units tall: the funnel's title sits on it in the
   // page header, so the column's look reaches up behind its name.
   titleStrip(fi, h) {
-    const strip = document.createElement('canvas');
-    strip.width = CW * RES; strip.height = Math.ceil(h * RES);
+    const strip = document.createElement('canvas'), w = this.colW(fi);
+    strip.width = w * RES; strip.height = Math.ceil(h * RES);
     const c = strip.getContext('2d');
     c.setTransform(RES, 0, 0, RES, 0, 0);
-    c.fillStyle = '#1B1714'; c.fillRect(0, 0, CW, h);
-    themeOf(this.funnels[fi]).backdrop(c, 0, CW, h, rng(42 + fi));
+    c.fillStyle = '#1B1714'; c.fillRect(0, 0, w, h);
+    themeOf(this.funnels[fi]).backdrop(c, 0, w, h, rng(42 + fi));
+    if (w < CW) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, 0, w, h); }
     return strip;
   }
 
@@ -469,7 +501,7 @@ export class Scene {
       for (let i = 0; i <= n; i++) {
         if (!f.pending[i] || t - f.lastShown[i] < 1) continue;
         const pos = i === n ? { x: cx + 86, y: f.geo.flasksY() + 8 } : { x: cx + f.geo.tankW(i) / 2 - 12, y: f.geo.tankTop(i) + 10 };
-        this.floaters.push({ ...pos, born: t, text: '+' + fmtCount(f.pending[i]) });
+        if (!this.isFolded(f)) this.floaters.push({ ...pos, born: t, text: '+' + fmtCount(f.pending[i]) });
         f.pending[i] = 0; f.lastShown[i] = t;
       }
     });
@@ -485,6 +517,8 @@ export class Scene {
     this.logos = [];
     collectLogos(this.logos);
     this.funnels.forEach((f, fi) => {
+      // A folded funnel is its strip: a click on it opens the funnel again.
+      if (this.isFolded(f)) return this.hits.push({ x: this.x0(fi), y: 0, w: FOLD_W, h: this.H, type: 'fold', f });
       if (f.source_url) this.hits.push(this.sourceHit(fi));
       if (f.guide_url) this.hits.push(this.guideHit(fi));
       const cx = this.cx(fi), n = f.stages.length, theme = themeOf(f), g = f.geo;
@@ -522,15 +556,15 @@ export class Scene {
         if (!empty && f.resultTitles?.[i]) this.hits.push({ x: rx - 1, y: ry - 1, w: 18, h: 22, type: 'result', title: f.resultTitles[i] });
       }
     });
-    for (const a of this.agents) this.drawAgent(c, a);
-    this.funnels.forEach((f, fi) => { if (!f.supervisor) this.emptyChair(c, this.cx(fi), themeOf(f)); });
+    for (const a of this.agents) if (!this.isFolded(a.f)) this.drawAgent(c, a);
+    this.funnels.forEach((f, fi) => { if (!f.supervisor && !this.isFolded(f)) this.emptyChair(c, this.cx(fi), themeOf(f)); });
     if (this.live) this.funnels.forEach((f, fi) => {
       // An empty platform: a click on its chair or plank tells how to appoint one.
-      if (!f.supervisor) this.hits.push({ x: this.cx(fi) - PLANK_HALF, y: DECK_Y - 24, w: PLANK_HALF * 2, h: 28, type: 'nosup', f });
+      if (!f.supervisor && !this.isFolded(f)) this.hits.push({ x: this.cx(fi) - PLANK_HALF, y: DECK_Y - 24, w: PLANK_HALF * 2, h: 28, type: 'nosup', f });
     });
     for (const s of this.sparks) { c.fillStyle = s.col; c.fillRect(s.x, s.y, 2, 2); }
     if (this.dropAt !== null) {
-      c.fillStyle = '#F2C14E'; c.fillRect(this.dropAt * CW - 2, 2, 4, this.H - 4);
+      c.fillStyle = '#F2C14E'; c.fillRect(this.x0(this.dropAt) - 2, 2, 4, this.H - 4);
     }
 
     collectLogos(null);
@@ -729,7 +763,7 @@ export class Scene {
     };
     // Working, but silent for too long: the same triangle over its head, with how long it has been.
     for (const a of this.agents) {
-      if (!this.lost(a)) continue;
+      if (!this.lost(a) || this.isFolded(a.f)) continue;
       const p = this.spot(a, 'work');
       warn(a, fmtDuration(this.silence(a)), p.x + 10, p.y - 4);
     }
@@ -752,6 +786,15 @@ export class Scene {
     };
     this.funnels.forEach((f, fi) => {
       const cx = this.cx(fi), n = f.stages.length;
+      // Folded: its name down the strip, from the top.
+      if (this.isFolded(f)) {
+        g.save();
+        g.translate(cx * S, 8 * S); g.rotate(Math.PI / 2);
+        g.font = `700 ${11 * S}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#F4EDE1';
+        shadowed(() => g.fillText(f.title, 0, 0));
+        g.restore();
+        return;
+      }
       f.stages.forEach((s, j) => {
         // The number is the same size in every tank, in its middle; at its top right, how fast the
         // tank fills (the flow of the zone above it). What the tank holds shows on hover.
@@ -784,7 +827,7 @@ export class Scene {
       }
     });
     for (const a of this.agents) {
-      if (a.state !== 'sleep') continue;
+      if (a.state !== 'sleep' || this.isFolded(a.f)) continue;
       const p = this.spot(a, 'rest');
       // Past its next run and still no word from it: how late it is, in an amber warning triangle,
       // instead of the timer.
@@ -800,11 +843,11 @@ export class Scene {
     }
     // Five questions or more: the number before the bubble's single "?".
     for (const a of this.agents) {
-      if (a.questions.length > 4 && a.bubble && (a.state === 'ask' || a.state === 'sleep')) T(String(a.questions.length), a.bubble.x + 14, a.bubble.y + 8.5, 9, '#FFFFFF', 'center', 700);
+      if (a.questions.length > 4 && a.bubble && !this.isFolded(a.f) && (a.state === 'ask' || a.state === 'sleep')) T(String(a.questions.length), a.bubble.x + 14, a.bubble.y + 8.5, 9, '#FFFFFF', 'center', 700);
     }
     // What each agent added this run (the last run's while it sleeps), next to it.
     for (const a of this.agents) {
-      if (!a.added || a.state === 'walk') continue;
+      if (!a.added || a.state === 'walk' || this.isFolded(a.f)) continue;
       const R = a.side === 'R', p = this.spot(a, a.state === 'sleep' ? 'rest' : a.state);
       const x = a.state === 'sleep' ? (R ? p.x + 33 : p.x - 5) : R ? p.x + 26 : p.x - 6;
       const y = a.state === 'sleep' ? p.y + 8 : p.y + 4;

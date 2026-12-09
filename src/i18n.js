@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=a6d4a81c';
-import vi from './lang/vi.js?v=a6d4a81c';
-import ja from './lang/ja.js?v=a6d4a81c';
-import pt from './lang/pt.js?v=a6d4a81c';
-import tr from './lang/tr.js?v=a6d4a81c';
-import ko from './lang/ko.js?v=a6d4a81c';
+import es from './lang/es.js?v=4ff28206';
+import vi from './lang/vi.js?v=4ff28206';
+import ja from './lang/ja.js?v=4ff28206';
+import pt from './lang/pt.js?v=4ff28206';
+import tr from './lang/tr.js?v=4ff28206';
+import ko from './lang/ko.js?v=4ff28206';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -592,6 +592,8 @@ const STRINGS = {
   'board.sheet': L((where) => `Open the list in ${where}`, (where) => `Открыть список в ${where}`, (where) => `在 ${where} 中打开列表`, (where) => `เปิดรายการใน ${where}`),
   'board.guide': L((where) => `Open the notes in ${where}`, (where) => `Открыть заметки в ${where}`, (where) => `在 ${where} 中打开笔记`, (where) => `เปิดโน้ตใน ${where}`),
   'board.close': L('Close', 'Закрыть', '关闭', 'ปิด'),
+  'board.fold': L('Fold to a strip', 'Свернуть в полоску', '折叠成窄条', 'ย่อเป็นแถบ'),
+  'board.unfold': L(n => `Open ${n}`, n => `Развернуть: ${n}`, n => `展开 ${n}`, n => `ขยาย ${n}`),
   'board.zoomOut': L('Zoom out', 'Мельче', '缩小', 'ย่อ'),
   'board.zoomIn': L('Zoom in', 'Крупнее', '放大', 'ขยาย'),
   'board.goalReached': L('goal reached ✓', 'цель достигнута ✓', '目标已达成 ✓', 'ถึงเป้าหมายแล้ว ✓'),

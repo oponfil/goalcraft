@@ -677,3 +677,15 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 #pop .ask-buttons a.run-chat { cursor: pointer; color: var(--text); }
 #pop .ask-buttons a.site-link { align-self: center; margin-left: 4px; color: var(--text); text-decoration: none; text-underline-offset: 3px; white-space: nowrap; }
 #pop .ask-buttons a.site-link:hover { text-decoration: underline; }  /* its own colour (ChatGPT white), not a link blue */
+
+/* A funnel folded to a strip: its title as narrow, badges and a » one under the other; an open one
+   has a « in its top right corner that folds it. */
+.col-title .fold-btn { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; padding: 0; border: 0; background: rgba(27, 23, 20, 0.6);
+  color: var(--text); font: 700 13px/18px var(--font); cursor: pointer; opacity: 0.55; text-shadow: none; }
+.col-title:hover .fold-btn, .col-title .fold-btn:focus-visible { opacity: 1; }
+.col-title .fold-btn:hover { background: rgba(27, 23, 20, 0.9); }
+.col-title.folded { flex-direction: column; gap: 1px; cursor: pointer; font-size: 14px; }
+.col-title.folded .badge { min-width: 16px; height: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; }
+.col-title.folded .tasks-btn { height: 16px; padding: 0 3px; font-size: 11px; border-width: 1px; }
+.col-title.folded .tasks-btn svg { display: none; }
+.col-title.folded .unfold { line-height: 12px; font-weight: 700; }
