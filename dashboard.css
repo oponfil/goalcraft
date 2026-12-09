@@ -385,6 +385,8 @@ button.btn { background: none; font: inherit; cursor: pointer; }
 .profile-menu .row.plan-row { cursor: default; flex-direction: column; align-items: flex-start; gap: 4px; }
 .links .profile-menu .row.plan-row a { color: #F2C14E; text-decoration: none; }
 .links .profile-menu .row.plan-row a:hover { text-decoration: underline; }
+.profile-menu .row.plan-row .plan-runs { color: var(--muted); font-size: 13px; cursor: help; }
+.profile-menu .row.plan-row .plan-runs.over { color: #FF5A4E; }
 .links .profile-menu a.signout { color: #B8AE9F; text-decoration: none; border-top: 1px solid var(--border); padding-top: 10px; }
 .links .profile-menu a.signout:hover { color: #F4EDE1; }
 .links .profile-menu a.add-funnel { color: #F2C14E; text-decoration: none; }
@@ -614,9 +616,6 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 #pop details.limits details.limits-plan .n { color: var(--muted); white-space: nowrap; text-align: left; cursor: help; }
 #pop details.limits details.limits-plan b { text-align: left; min-width: 0; }
 #pop details.limits details.limits-plan .shares { color: var(--muted); font-size: 12px; }
-#pop details.limits .limits-week { margin: 10px 0 0; font-size: 13px; color: var(--muted, #9aa0a6); cursor: help; }
-#pop details.limits .limits-week b { color: var(--text, inherit); font-weight: 600; }
-#pop details.limits .limits-week.over b { color: #FF5A4E; }
 #pop details.limits .limits-lost { margin: 10px 0 0; color: #FF5A4E; font-size: 13px; cursor: help; }
 #pop details.limits b { font-weight: 600; text-align: right; min-width: 44px; }
 #pop details.scripts ul { grid-template-columns: minmax(120px, 1fr) auto auto auto; }

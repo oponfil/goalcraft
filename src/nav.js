@@ -162,6 +162,17 @@ if (signin && session) {
       planAction.addEventListener('click', e => { e.preventDefault(); if (planAction.classList.contains('busy')) return; openBilling('portal', planAction).catch(() => { planAction.textContent = t('billing.failed'); }); });
     } else if (!me.pro) planAction.textContent = t('nav.upgrade');
     else planAction.remove();
+     // Free starts up to 100 runs a week (a schedule or Run now): how many this week has used, under
+    // the plan, red once used up; when the count starts over on hover. Pro has no limit, so no line.
+    if (!me.pro) supabase.rpc('my_launch_week').then(({ data }) => {
+      const w = data?.[0];
+      if (!w || w.cap == null) return;
+      const runs = document.createElement('span');
+      runs.className = 'plan-runs' + (w.used >= w.cap ? ' over' : '');
+      runs.textContent = t('nav.weekRuns', w.used, w.cap);
+      runs.title = t('nav.weekRunsTip', new Date(w.resets_at).toLocaleString(lang, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+      planName.after(runs);
+    });
   });
 
   const out = document.createElement('a');

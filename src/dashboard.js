@@ -866,21 +866,11 @@ export function mountDashboard(funnels, opts = {}) {
       <div class="pace-marks">${marks}</div></div>
     </div>`;
   }
-  // This week's runs Goalcraft started (a schedule or Run now) against the plan's (Free 100; Pro none):
-  // one line under the quotas, red once used up; what counts and when it starts over on hover.
-  const weekFmt = new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  function weekRunsLine() {
-    const w = opts.launchWeek?.();
-    if (!w) return '';
-    const over = w.cap != null && w.used >= w.cap;
-    const tip = w.cap != null ? t('spend.weekTip', weekFmt.format(new Date(w.resetsAt))) : t('spend.weekTipPro');
-    return `<p class="limits-week${over ? ' over' : ''}" data-tip="${esc(tip)}">${esc(t('spend.week'))}: <b>${w.used}${w.cap != null ? ` / ${w.cap}` : ''}</b></p>`;
-  }
   function limitsBlock(spent = []) {
     const calc = limitsCalc(spent);
     if (!calc) return '';
     const now = opts.pace?.()?.now ?? 1;
-    return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary>${paceBlock(calc)}<div class="limits-body">${calc.render(now)}${weekRunsLine()}</div></details>`;
+    return `<details class="limits"${spendState.limitsOpen ? ' open' : ''}><summary>${esc(t('spend.limits'))}</summary>${paceBlock(calc)}<div class="limits-body">${calc.render(now)}</div></details>`;
   }
   // The quotas' switches: off or on at once, then the card is drawn again (the forecast without it). Unsaved, it goes back.
   function bindQuotaSwitches(root, redraw) {

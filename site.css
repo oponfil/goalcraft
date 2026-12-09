@@ -145,6 +145,8 @@ footer { border-top: 2px solid var(--border); padding: 20px 0 32px; color: var(-
 .profile-menu .row.plan-row { cursor: default; flex-direction: column; align-items: flex-start; gap: 4px; }
 .links .profile-menu .row.plan-row a { color: #F2C14E; text-decoration: none; }
 .links .profile-menu .row.plan-row a:hover { text-decoration: underline; }
+.profile-menu .row.plan-row .plan-runs { color: var(--muted); font-size: 13px; cursor: help; }
+.profile-menu .row.plan-row .plan-runs.over { color: #FF5A4E; }
 .links .profile-menu a.signout { color: #B8AE9F; text-decoration: none; border-top: 1px solid var(--border); padding-top: 10px; }
 .links .profile-menu a.signout:hover { color: #F4EDE1; }
 .links .profile-menu a.add-funnel { color: #F2C14E; text-decoration: none; }
