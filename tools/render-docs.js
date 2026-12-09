@@ -1,12 +1,12 @@
 // Renders the README pictures (agents sheet, theme samples, the board) and the link preview card from the same drawing code as
 // the dashboard and saves them through serve.py: open http://localhost:5173/tools/render-docs.html
 // (always in English: the page adds ?lang=en to itself).
-import { AGENTS, FUNNELS } from '../src/data.js?v=4ff28206';
-import { Scene, CW, drawWork, TOOL_PERIOD } from '../src/scene.js?v=4ff28206';
-import { guideScene, guideHeight, drawGuide, TH } from '../src/guide.js?v=4ff28206';
+import { AGENTS, FUNNELS } from '../src/data.js?v=4761f3fe';
+import { Scene, CW, drawWork, TOOL_PERIOD } from '../src/scene.js?v=4761f3fe';
+import { guideScene, guideHeight, drawGuide, TH } from '../src/guide.js?v=4761f3fe';
 import { GIFEncoder, quantize, applyPalette } from 'https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js';
-import { THEMES } from '../src/themes.js?v=4ff28206';
-import { drawStanding, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, drawHammer, drawSword, drawRollingPin } from '../src/sprites.js?v=4ff28206';
+import { THEMES } from '../src/themes.js?v=4761f3fe';
+import { drawStanding, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, drawHammer, drawSword, drawRollingPin } from '../src/sprites.js?v=4761f3fe';
 
 const FONT = 'Rubik, system-ui, sans-serif';
 

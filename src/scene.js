@@ -1,7 +1,7 @@
-import { agentInfo, plural } from './data.js?v=4ff28206';
-import { drawStanding, drawLying, drawBoss, drawBossLying, drawSitting, drawBossSitting, drawPause, drawSpyglass, collectLogos, drawLogos, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, drawHammer, drawSword, drawRollingPin, drawBubble, BUBBLE_STEP, HEAD_TOP, BOSS_TOP, line, P, MINER_H } from './sprites.js?v=4ff28206';
-import { themeOf } from './themes.js?v=4ff28206';
-import { t as tr, lang, fmtDuration, flowUnit } from './i18n.js?v=4ff28206';
+import { agentInfo, plural } from './data.js?v=4761f3fe';
+import { drawStanding, drawLying, drawBoss, drawBossLying, drawSitting, drawBossSitting, drawPause, drawSpyglass, collectLogos, drawLogos, drawPickaxe, drawShears, drawBeaker, drawBow, drawArrow, drawLaptop, drawStamp, drawHammer, drawSword, drawRollingPin, drawBubble, BUBBLE_STEP, HEAD_TOP, BOSS_TOP, line, P, MINER_H } from './sprites.js?v=4761f3fe';
+import { themeOf } from './themes.js?v=4761f3fe';
+import { t as tr, lang, fmtDuration, flowUnit } from './i18n.js?v=4761f3fe';
 
 // Logical (pixel-art) layout of one funnel column. Funnels have 2-5 tanks with a mining zone above
 // each tank and one more below the last (the output zone, where results come out into flasks).
@@ -325,14 +325,8 @@ export class Scene {
     c.fillStyle = '#1B1714'; c.fillRect(0, 0, w, this.H);
     this.funnels.forEach((f, fi) => {
       const cx = this.cx(fi), n = f.stages.length, theme = themeOf(f), g = f.geo;
-      // Folded: only its backdrop, darker, with a line on each side to part it from its neighbours.
-      if (this.isFolded(f)) {
-        const x0 = this.x0(fi);
-        theme.backdrop(c, x0, FOLD_W, this.H, r);
-        c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x0, 0, FOLD_W, this.H);
-        c.fillStyle = theme.frame; c.fillRect(x0, 0, 1, this.H); c.fillRect(x0 + FOLD_W - 1, 0, 1, this.H);
-        return;
-      }
+      // Folded: only its backdrop.
+      if (this.isFolded(f)) return theme.backdrop(c, this.x0(fi), FOLD_W, this.H, r);
       theme.backdrop(c, this.x0(fi), CW, this.H, r);
       for (let k = -1; k < n; k++) {
         // No room around a zone: agents work in the open, on top of the tank below.
@@ -380,7 +374,6 @@ export class Scene {
     c.setTransform(RES, 0, 0, RES, 0, 0);
     c.fillStyle = '#1B1714'; c.fillRect(0, 0, w, h);
     themeOf(this.funnels[fi]).backdrop(c, 0, w, h, rng(42 + fi));
-    if (w < CW) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, 0, w, h); }
     return strip;
   }
 
@@ -786,13 +779,30 @@ export class Scene {
     };
     this.funnels.forEach((f, fi) => {
       const cx = this.cx(fi), n = f.stages.length;
-      // Folded: its name down the strip, from the top.
+      // Folded: its name down the strip, from the top, and under it the badges its title has when
+      // open: questions for the person (red), agents not heard from (amber), the person's tasks.
       if (this.isFolded(f)) {
         g.save();
         g.translate(cx * S, 8 * S); g.rotate(Math.PI / 2);
         g.font = `700 ${11 * S}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#F4EDE1';
         shadowed(() => g.fillText(f.title, 0, 0));
+        let y = 8 + g.measureText(f.title).width / S + 14;
         g.restore();
+        const badge = (n, bg, fg, hit) => {
+          g.beginPath(); g.arc(cx * S, y * S, 7.5 * S, 0, Math.PI * 2); g.fillStyle = bg; g.fill();
+          T(String(n), cx, y + 0.4, 8.5, fg, 'center', 700);
+          this.hits.push({ x: cx - 9, y: y - 9, w: 18, h: 18, ...hit });
+          y += 19;
+        };
+        const q = this.waitingFor(f), s = this.silentIn(f), k = f.tasks?.length || 0;
+        if (q) badge(q, '#FF6B5E', '#FFFFFF', { type: 'fold', f, text: tr('board.waiting', q) });
+        if (s) badge(s, '#F2A33C', '#1B1714', { type: 'fold', f, text: tr('board.silent', s) });
+        if (k) {
+          g.fillStyle = 'rgba(27,23,20,0.85)'; g.fillRect((cx - 8) * S, (y - 7.5) * S, 16 * S, 15 * S);
+          g.strokeStyle = '#4A3F35'; g.lineWidth = 1.5 * S; g.strokeRect((cx - 8) * S, (y - 7.5) * S, 16 * S, 15 * S);
+          T(String(k), cx, y + 0.4, 8.5, '#F4EDE1', 'center', 700);
+          this.hits.push({ x: cx - 9, y: y - 9, w: 18, h: 18, type: 'tasks', f });
+        }
         return;
       }
       f.stages.forEach((s, j) => {

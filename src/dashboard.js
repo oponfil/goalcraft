@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=4ff28206';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=4ff28206';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=4ff28206';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=4ff28206';
-import { runsIn, runStart } from './runs.js?v=4ff28206';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=4761f3fe';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=4761f3fe';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=4761f3fe';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=4761f3fe';
+import { runsIn, runStart } from './runs.js?v=4761f3fe';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -209,15 +209,41 @@ export function mountDashboard(funnels, opts = {}) {
   pop.addEventListener('click', openApp);
   const tip = document.createElement('div');
   tip.id = 'tip'; tip.hidden = true; document.body.append(tip);
-  // The funnels the viewer folded to a strip (by id, in the demo by title), kept in this browser.
+  // The funnels folded to a strip (by id, in the demo by title). Live (opts.onFold), the person's, kept
+  // with each funnel in the database (f.folded), so every browser shows the same; one just folded or
+  // opened stays so until the data says so too. The demo keeps them in this browser.
   const FOLD_KEY = 'goalcraft-folded';
-  const folded = new Set();
-  try { const k = JSON.parse(localStorage.getItem(FOLD_KEY)); if (Array.isArray(k)) k.forEach(x => folded.add(x)); } catch {}
+  const folded = new Set(), folding = new Map();
+  const readFolded = list => {
+    folded.clear();
+    if (!opts.onFold) {
+      try { const k = JSON.parse(localStorage.getItem(FOLD_KEY)); if (Array.isArray(k)) k.forEach(x => folded.add(x)); } catch {}
+      return;
+    }
+    for (const f of list) if (f.folded) folded.add(f.id);
+    for (const [id, on] of folding) {
+      const f = list.find(g => g.id === id);
+      if (!f || !!f.folded === on) folding.delete(id);
+      else if (on) folded.add(id); else folded.delete(id);
+    }
+  };
+  const sendFold = (id, on) => {
+    folding.set(id, on);
+    Promise.resolve(opts.onFold(id, on)).catch(e => { console.error(e); folding.delete(id); });
+  };
+  readFolded(funnels);
+  // Live, the first time: funnels folded in this browser before the database kept it.
+  if (opts.onFold) try {
+    const k = JSON.parse(localStorage.getItem(FOLD_KEY));
+    if (Array.isArray(k) && !funnels.some(f => f.folded)) for (const id of k) if (funnels.some(f => f.id === id)) { folded.add(id); sendFold(id, true); }
+    localStorage.removeItem(FOLD_KEY);
+  } catch {}
   let scene = new Scene(canvas, funnels, { live: opts.live, grow: tankView === 'grow', folded });
   function fold(f, on) {
     hidePop(); tip.hidden = true;
     scene.setFolded(f, on);
-    try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded])); } catch {}
+    if (opts.onFold) sendFold(f.id, on);
+    else try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded])); } catch {}
     layout(); buildTitles();
   }
 
@@ -332,11 +358,11 @@ export function mountDashboard(funnels, opts = {}) {
     const built = [scale, track.parentElement.clientHeight, ...scene.funnels.map(f => `${f.id ?? ''}:${f.title}:${f.theme ?? ''}:${scene.isFolded(f)}`)].join('|');
     if (built === titlesBuilt) return;
     titlesBuilt = built; badgesShown = '';
-    // A folded funnel's title is as narrow as its strip: its badges and a » that opens it (so does a
-    // click anywhere on it); an open one has a « in its corner that folds it.
+    // A folded funnel's title is as narrow as its strip, with just a » that opens it (so does a click
+    // anywhere on it), level with the « that folds an open one; its name and badges are on the strip.
     track.innerHTML = scene.funnels.map((f, fi) => scene.isFolded(f)
       ? `<div class="col-title folded" data-fi="${fi}" style="left:${scene.x0(fi) * scale}px;width:${scene.colW(fi) * scale}px" title="${esc(t('board.unfold', f.title))}">
-        <span class="badge" hidden></span><span class="badge warn" hidden></span><button type="button" class="tasks-btn" hidden>${TASKS_ICON}<span></span></button><span class="unfold" aria-hidden="true">»</span></div>`
+        <span class="fold-btn" aria-hidden="true">»</span></div>`
       : `<div class="col-title" data-fi="${fi}" style="left:${scene.x0(fi) * scale}px;width:${scene.colW(fi) * scale}px">
         <button type="button" class="tasks-btn" hidden>${TASKS_ICON}<span></span></button><span class="name">${esc(f.title)}</span><span class="badge" hidden></span><span class="badge warn" hidden></span><button type="button" class="fold-btn" aria-label="${esc(t('board.fold'))}" title="${esc(t('board.fold'))}">«</button></div>`).join('');
     const h = track.parentElement.clientHeight / scale;
@@ -364,7 +390,7 @@ export function mountDashboard(funnels, opts = {}) {
   const put = (el, key, v) => { if (el[key] !== v) el[key] = v; };
   function syncTitles() {
     put(track.style, 'transform', `translateX(${canvas.getBoundingClientRect().left - track.parentElement.getBoundingClientRect().left}px)`);
-    track.querySelectorAll('.col-title').forEach(el => {
+    track.querySelectorAll('.col-title:not(.folded)').forEach(el => {
       const f = scene.funnels[+el.dataset.fi], n = scene.waitingFor(f), badge = el.querySelector('.badge:not(.warn)');
       put(badge, 'hidden', !n);
       put(badge, 'textContent', String(n));
@@ -1171,7 +1197,7 @@ export function mountDashboard(funnels, opts = {}) {
   // The person's tasks for a funnel, by its title. Only the supervisor adds, orders and marks them
   // done (MCP set_tasks); the person sees the list, most urgent first.
   track.addEventListener('click', e => {
-    const fb = e.target.closest('.fold-btn');
+    const fb = e.target.closest('button.fold-btn');
     if (fb) return fold(scene.funnels[+fb.closest('.col-title').dataset.fi], true);
     const b = e.target.closest('.tasks-btn');
     if (b) showPop(e, tasksCard(scene.funnels[+b.closest('.col-title').dataset.fi]));
@@ -1222,14 +1248,15 @@ export function mountDashboard(funnels, opts = {}) {
     canvas.style.cursor = h && h.type !== 'stage' && h.type !== 'result' && (h.type !== 'count' || opts.history) ? 'pointer' : 'default';
     // A tank shows only its number and flow; what it holds pops up on hover. The sheet on top says
     // where the list it opens is kept.
-    if (!['stage', 'count', 'source', 'guide', 'result', 'agent', 'fold'].includes(h?.type) || e.pointerType === 'touch') return (tip.hidden = true);
+    if (!['stage', 'count', 'source', 'guide', 'result', 'agent', 'fold', 'tasks'].includes(h?.type) || e.pointerType === 'touch') return (tip.hidden = true);
     showTip(e, h);
   });
   let tipTimer;
   function showTip(e, h) {
     tip.classList.remove('over');
     if (h.type === 'result') tip.textContent = h.title;
-    else if (h.type === 'fold') tip.textContent = t('board.unfold', h.f.title);
+    else if (h.type === 'fold') tip.textContent = h.text ?? t('board.unfold', h.f.title);
+    else if (h.type === 'tasks') tip.textContent = t('tasks.count', h.f.tasks.length);
     else if (h.type === 'agent') tip.textContent = agentTip(h.a);
     else if (h.type === 'source') tip.textContent = t('board.sheet', sheetPlace(h.url));
     else if (h.type === 'guide') tip.textContent = t('board.guide', sheetPlace(h.url));
@@ -1288,6 +1315,8 @@ export function mountDashboard(funnels, opts = {}) {
     if (!h) return hidePop();
     // A folded funnel's strip opens it.
     if (h.type === 'fold') return fold(h.f, false);
+    // Its tasks' count on the strip opens them, as the clipboard by an open funnel's title does.
+    if (h.type === 'tasks') { tip.hidden = true; return showPop(e, tasksCard(h.f)); }
     // A tank's number and its +N open its history: how much it grew each day.
     if (h.type === 'count' && opts.history) { tip.hidden = true; return showHistory(e, scene.funnels[h.fi], h.j); }
     // A tap elsewhere on a tank shows what it holds for a moment, as on a phone with no hover.
@@ -2273,6 +2302,7 @@ export function mountDashboard(funnels, opts = {}) {
       // still while the person reads and changes it; the board takes the new data once it's closed
       // (opts.onCardClosed).
       if (!pop.hidden) return false;
+      readFolded(next);
       scene = new Scene(canvas, next, { live: opts.live, heaps: scene.heaps, grow: scene.grow, from: scene, folded });
       loadOrder();
       scene.resize(scale, window.devicePixelRatio || 1);

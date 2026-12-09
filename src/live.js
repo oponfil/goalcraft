@@ -1,8 +1,8 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=4ff28206';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=4ff28206';
-import { cronNext } from './cron.js?v=4ff28206';
-import { runStart, runsIn } from './runs.js?v=4ff28206';
+import { supabase } from './auth.js?v=4761f3fe';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=4761f3fe';
+import { cronNext } from './cron.js?v=4761f3fe';
+import { runStart, runsIn } from './runs.js?v=4761f3fe';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -54,6 +54,8 @@ function toScene(f, reports, now, usage = []) {
     title: f.title,
     // Its place on the board, as the person dragged it (null: not placed yet).
     position: f.position,
+    // Folded to a strip on the board (the person's «).
+    folded: !!f.folded,
     // The person's tasks, most urgent first, as the supervisor keeps them; done ones are gone.
     tasks: (f.person_tasks || []).filter(x => !x.done_at).sort((a, b) => a.position - b.position)
       .map(({ id, title, detail, url, due_at }) => ({ id, title, detail, url, due_at })),
@@ -296,7 +298,7 @@ export async function loadFunnels() {
   }
   const [funnels, reports, usage, keys, opened, started, paces, off, weekRuns] = await Promise.all([
     supabase.from('funnels')
-      .select(`id, title, position, theme, source_url, guide_url, result, goal_total, goal_due, results, result_titles, output_flow_per_day,
+      .select(`id, title, position, folded, theme, source_url, guide_url, result, goal_total, goal_due, results, result_titles, output_flow_per_day,
         stages (key, position, label, count, active, fill_percent, flow_per_day),
         presence (agent, provider, display_name, zone, state, next_run_at, question_id, chat_url, run_added, status, summary, pause_reason, updated_at),
         questions (id, agent, question, answer, asked_at, answered_at, chat_url, computer, reply, replied_at, reply_seen_at),
@@ -373,6 +375,12 @@ export async function loadFunnels() {
 // computer shows it (the others redraw when the change reaches them).
 export async function saveFunnelOrder(ids) {
   const { error } = await supabase.rpc('set_funnel_order', { ids });
+  if (error) throw error;
+}
+
+// The person folded a funnel to a strip, or opened it: kept in the database, as its order is.
+export async function saveFunnelFolded(id, folded) {
+  const { error } = await supabase.from('funnels').update({ folded }).eq('id', id);
   if (error) throw error;
 }
 
