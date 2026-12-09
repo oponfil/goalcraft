@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=9504c3cb';
-import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=9504c3cb';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=9504c3cb';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=9504c3cb';
-import { runsIn, runStart } from './runs.js?v=9504c3cb';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=a6d4a81c';
+import { Scene, CW, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=a6d4a81c';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=a6d4a81c';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=a6d4a81c';
+import { runsIn, runStart } from './runs.js?v=a6d4a81c';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -148,10 +148,6 @@ function openApp(e) {
   if (!link) return;
   e.preventDefault();
   const resumed = RESUME.exec(link.getAttribute('href') || '');
-  if (resumed) {
-    const from = link.getAttribute('href'), to = `claude://claude.ai/epitaxy/local_${resumed[1]}`;
-    setTimeout(() => { link.setAttribute('href', to); chatOpened?.(from, to); }, 0);
-  }
   let left = false;
   const away = () => { left = true; };
   window.addEventListener('blur', away, { once: true });
@@ -160,6 +156,13 @@ function openApp(e) {
   setTimeout(() => {
     window.removeEventListener('blur', away);
     if (!left && link.dataset.web) window.open(link.dataset.web, '_blank', 'noopener');
+    // The app's link only once the app took the resume link (the page lost focus to it): opened where
+    // there is no Claude app (a phone), it kept the resume link, which the Claude app on the run's
+    // computer still needs (apply in job-search, 9.12.2026: "Open" led to an empty new conversation).
+    if (resumed && left) {
+      const from = link.getAttribute('href'), to = `claude://claude.ai/epitaxy/local_${resumed[1]}`;
+      link.setAttribute('href', to); chatOpened?.(from, to);
+    }
   }, 1500);
 }
 

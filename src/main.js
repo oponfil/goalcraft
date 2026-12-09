@@ -1,7 +1,7 @@
 // The demo: made-up funnels from src/data.js, with time running fast.
-import { FUNNELS, SUP_RUNS } from './data.js?v=9504c3cb';
-import { mountDashboard } from './dashboard.js?v=9504c3cb';
-import { t } from './i18n.js?v=9504c3cb';
+import { FUNNELS, SUP_RUNS } from './data.js?v=a6d4a81c';
+import { mountDashboard } from './dashboard.js?v=a6d4a81c';
+import { t } from './i18n.js?v=a6d4a81c';
 
 // The demo's pace (Limits): set here, it stays for the visit.
 let demoOff = new Set();
