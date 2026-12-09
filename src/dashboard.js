@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=5a02ea5f';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=5a02ea5f';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=5a02ea5f';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=5a02ea5f';
-import { runsIn, runStart } from './runs.js?v=5a02ea5f';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=ce1cbf09';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=ce1cbf09';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=ce1cbf09';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=ce1cbf09';
+import { runsIn, runStart } from './runs.js?v=ce1cbf09';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1549,13 +1549,15 @@ export function mountDashboard(funnels, opts = {}) {
     return sameCron(everyCron(p.step, off, dow), cron) ? { every: p.step, off, dow } : { own: true };
   };
   const hhmm = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-  // The start in a period, picked in two lists: the hour ("from 7") and the minute, every 5 (":30"; also
-  // the one it has if that isn't one of them, an older schedule at :07). One list of every 5 minutes was
-  // 288 long for a daily one. A period of an hour or less has no hour to pick: just the minute ("from :15").
+  // The start in a period, picked in two lists: the hour ("from 7") and the minute, every 5 (":30"). One
+  // list of every 5 minutes was 288 long for a daily one. A period of an hour or less has no hour to
+  // pick: just the minute ("from :15"). A start between them (a cron at :07) shows at the nearest, and
+  // is saved so once anything in the form changes.
   const startHtml = (step, off) => {
-    const period = periodOf(step), byHour = period > 60, h = Math.floor(off / 60), m = off % 60;
+    const period = periodOf(step);
+    off = Math.round(off / 5) * 5 % period;
+    const byHour = period > 60, h = Math.floor(off / 60), m = off % 60;
     const mins = []; for (let x = 0; x < Math.min(60, period); x += 5) mins.push(x);
-    if (!mins.includes(m)) mins.push(m), mins.sort((a, b) => a - b);
     const hours = byHour ? Array.from({ length: period / 60 }, (_, i) => i) : [0];
     return `<select class="l-h"${byHour ? '' : ' hidden'}>${hours.map(x => `<option value="${x}"${x === h ? ' selected' : ''}>${esc(t('launch.startAt'))} ${x}</option>`).join('')}</select>`
       + `<select class="l-m">${mins.map(x => `<option value="${x}"${x === m ? ' selected' : ''}>${byHour ? '' : esc(t('launch.startAt')) + ' '}:${String(x).padStart(2, '0')}</option>`).join('')}</select>`;
@@ -1732,7 +1734,7 @@ export function mountDashboard(funnels, opts = {}) {
       times.hidden = !own; at.hidden = own; dow.hidden = every.value !== '10080';
       if (own) { if (!times.value.trim()) times.value = l.schedule ? timesOf(l.schedule) : ''; times.focus(); return; }
       const step = +every.value, off = atOff() % periodOf(step);
-      at.innerHTML = startHtml(step, off - off % 5);
+      at.innerHTML = startHtml(step, off);
     });
     for (const el of [every, at, dow, times]) el.addEventListener('change', () => { touched = true; });
     // Another Antigravity model: the efforts it has, the one picked kept when it has it too.
