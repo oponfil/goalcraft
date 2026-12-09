@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=ce1cbf09';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=ce1cbf09';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=ce1cbf09';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=ce1cbf09';
-import { runsIn, runStart } from './runs.js?v=ce1cbf09';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=5101bd5b';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=5101bd5b';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=5101bd5b';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=5101bd5b';
+import { runsIn, runStart } from './runs.js?v=5101bd5b';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -573,7 +573,7 @@ export function mountDashboard(funnels, opts = {}) {
   const brandColor = id => BRAND_CHART[id] ?? agentInfo(id).color;
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const near = (a, b) => { const [x, y] = [rgb(a), rgb(b)]; return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 90; };
-  const spendState = { split: 'funnel', funnel: null, planOpen: false, planSort: 'usd' };
+  const spendState = { split: 'funnel', funnel: null };
   // The plans' limits, folded under the spending: how much of each is used (a week, Kimi's a month)
   // and when it resets, as the wake script last read them.
   const resetFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -696,7 +696,7 @@ export function mountDashboard(funnels, opts = {}) {
     // What each role will take of each quota until that quota's next reset, and its runs and $ meanwhile:
     // the plan by role (who to slow down).
     const plan = new Map();
-    const entry = (k, name) => { if (!plan.has(k)) plan.set(k, { name, scheduled: onSchedule.get(k), runs: 0, sched: 0, usd: 0, q: new Map(), until: 0, last: null }); return plan.get(k); };
+    const entry = (k, name) => { if (!plan.has(k)) plan.set(k, { name, q: new Map(), byQ: new Map() }); return plan.get(k); };
     const add = (quota, pct, t, k, name) => {
       const q = sim.get(quota);
       if (!q || !pct) return;
@@ -706,21 +706,28 @@ export function mountDashboard(funnels, opts = {}) {
       const p = entry(k, name);
       p.q.set(quota, (p.q.get(quota) ?? 0) + pct);
     };
-    // A run counted in the plan (before the first reset of the quota it went to), with its $: on the
-    // schedule or not, and the latest reset its counted runs went up to.
-    const planRun = (k, name, sched, quotas, usd = runUsd(k)) => {
+    // A run counted in the plan of the quota it went to (before that quota's first reset), with its $; a
+    // role Goalcraft doesn't start spreads a run over the quotas its runs took, by their share of them.
+    const planRun = (k, name, shares, usd = runUsd(k)) => {
       const p = entry(k, name);
-      p.runs++; if (sched) p.sched++;
-      p.usd += usd;
-      for (const quota of quotas) { const s = sim.get(quota); if (s && s.at == null && s.first > p.until) { p.until = s.first; p.last = quota; } }
+      for (const [quota, w] of shares) {
+        const r = p.byQ.get(quota) ?? { runs: 0, usd: 0 };
+        r.runs += w; r.usd += usd * w;
+        p.byQ.set(quota, r);
+      }
     };
     for (let i = 0; i < runs.length; i++) {
-      const { t, k, l, exs, name, sched } = runs[i];
+      const { t, k, l, exs, name } = runs[i];
       passReset(t);
       if (!exs.length) {
         // A role Goalcraft doesn't start goes on as its runs went: each adds its quotas' share of them.
         const x = roles.get(k);
-        if (x) { for (const [quota, y] of x.q) add(quota, y.pct / x.runs, t, k, name); const open = [...x.q.keys()].filter(quota => sim.get(quota)?.at == null); if (open.length) planRun(k, name, sched, open); }
+        if (x) {
+          for (const [quota, y] of x.q) add(quota, y.pct / x.runs, t, k, name);
+          const n = [...x.q.values()].reduce((m, y) => m + y.n, 0);
+          const open = [...x.q].filter(([quota]) => sim.get(quota)?.at == null).map(([quota, y]) => [quota, y.n / n]);
+          if (open.length) planRun(k, name, open);
+        }
         continue;
       }
       // An executor on a quota turned off (Limits) is passed over as one at its limit is: a quota already at
@@ -743,7 +750,7 @@ export function mountDashboard(funnels, opts = {}) {
         const score = e => { const s = q(e), rest = 100 - (s?.used ?? 0); return !s || s.reset - t <= horizon ? rest : rest * horizon / (s.reset - t); };
         ex = ok.reduce((best, e) => score(e) > score(best) + 1e-9 ? e : best);
       }
-      if (sim.get(quotaKey(ex))?.at == null) planRun(k, name, sched, [quotaKey(ex)], runUsdOn(k, quotaKey(ex)));
+      if (sim.get(quotaKey(ex))?.at == null) planRun(k, name, [[quotaKey(ex), 1]], runUsdOn(k, quotaKey(ex)));
       add(quotaKey(ex), perRun(k, quotaKey(ex)), t, k, name);
     }
     passReset(until + 1);
@@ -807,33 +814,33 @@ export function mountDashboard(funnels, opts = {}) {
     // start Kimi). An off line is dimmed.
     const switchHtml = l => !STARTABLE.has(l.key) ? '<span></span>'
       : `<label class="q-on" data-tip="${esc(t(offQuotas.has(l.key) ? 'spend.quotaOff' : 'spend.quotaOn', LIMIT_NAMES[l.key] ?? l.key))}"><input type="checkbox" class="switch q-switch" data-q="${esc(l.key)}"${offQuotas.has(l.key) ? '' : ' checked'}></label>`;
-    const row = (logo, name, l, bar, f, tip) => `<li${offQuotas.has(l.key) ? ' class="off"' : ''}><span class="who" title="${esc(name)}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
+    // On hover of its name or bar, the quota until its reset: where it will be, and the roles that will run
+    // on it until then, each with its runs, their $ and what they take of it, the most first.
+    const MAX_ROLES = 8;
+    const quotaTip = (l, name, f) => {
+      const roles = [...plan.values()].map(p => ({ name: p.name, pct: p.q.get(l.key) ?? 0, r: p.byQ.get(l.key) }))
+        .filter(x => x.r?.runs >= 0.5 || x.pct >= 0.05).sort((a, b) => b.pct - a.pct || (b.r?.usd ?? 0) - (a.r?.usd ?? 0));
+      const cells = (who, runs, usd, pct, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(who)}</td><td>${esc(String(Math.round(runs)))}</td><td>${esc(fmtCost(usd))}</td><td>+${esc(fmtPercent(pct))}</td></tr>`;
+      const shown = roles.slice(0, MAX_ROLES), rest = roles.slice(MAX_ROLES), sum = (list, g) => list.reduce((n, x) => n + g(x), 0);
+      const table = roles.length
+        ? `<table class="qt"><tr><th></th><th>${esc(t('spend.qtRuns'))}</th><th>$</th><th>${esc(t('spend.qtQuota'))}</th></tr>${shown.map(x => cells(x.name, x.r?.runs ?? 0, x.r?.usd ?? 0, x.pct)).join('')}${rest.length ? cells(t('spend.qtMore', rest.length), sum(rest, x => x.r?.runs ?? 0), sum(rest, x => x.r?.usd ?? 0), sum(rest, x => x.pct), 'more') : ''}</table>`
+        : `<div class="qt-none">${esc(t('spend.qtNone'))}</div>`;
+      const head = l.resets ? t('spend.qtHead', name, resetFmt.format(nextReset(l))) : name;
+      return `<div class="qt-head">${esc(head)}</div>${[fcTip(f), costTip(l)].filter(Boolean).map(x => `<div class="qt-line">${esc(x)}</div>`).join('')}${table}`;
+    };
+    const row = (logo, name, l, bar, f, tip) => `<li${offQuotas.has(l.key) ? ' class="off"' : ''}><span class="who" data-tip-html="${esc(quotaTip(l, name, f))}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
         ${bar}<b${usedTip(l) ? ` class="usd" data-tip="${esc(usedTip(l))}"` : ''}>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span>${switchHtml(l)}</li>`;
     const sorted = list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
     // Antigravity's two quotas (Gemini; Claude and GPT) are a line each, as two plans.
     const rows = sorted.map(l => {
-      const f = forecast(l), tip = [fcTip(f), costTip(l)].filter(Boolean).join('\n');
-      return row(LIMIT_LOGOS[l.key] ?? '', LIMIT_NAMES[l.key] ?? l.key, l, `<span class="bar"${tip ? ` data-tip="${esc(tip)}"` : ''}><i style="width:${used(l)}%;background:${color(used(l))}"></i>${fcBar(l, f)}</span>`, f, fcTip(f));
+      const f = forecast(l), name = LIMIT_NAMES[l.key] ?? l.key;
+      return row(LIMIT_LOGOS[l.key] ?? '', name, l, `<span class="bar" data-tip-html="${esc(quotaTip(l, name, f))}"><i style="width:${used(l)}%;background:${color(used(l))}"></i>${fcBar(l, f)}</span>`, f, fcTip(f));
     }).join('');
     // The starts that won't happen before the resets, every quota of their roles at its limit: how many and
     // what they would cost, by role on hover.
     const lost = [...missed.values()].sort((a, b) => b.usd - a.usd), lostN = lost.reduce((n, m) => n + m.n, 0), lostUsd = lost.reduce((n, m) => n + m.usd, 0);
     const lostLine = lostN ? `<p class="limits-lost" data-tip="${esc(lost.map(m => `${m.name}: ${t('spend.runs', Math.round(m.n))}, ≈ ${fmtCost(m.usd)}`).join('\n'))}">${esc(t('spend.lost', t('spend.runs', Math.round(lostN)), fmtCost(lostUsd)))}</p>` : '';
-    // By role until the resets: its runs (on the schedule and the others apart, and up to which reset, on
-    // hover), their $, what it takes of all the quotas together and of each. Sorted by a column's title:
-    // by name (a funnel's roles together), runs, $ (the default) or the quotas' sum, the most first.
-    const SORTS = { name: (a, b) => a.name.localeCompare(b.name), runs: (a, b) => b.runs - a.runs, usd: (a, b) => b.usd - a.usd, pct: (a, b) => b.pct - a.pct };
-    const sortBy = SORTS[spendState.planSort] ? spendState.planSort : 'usd';
-    const byRole = [...plan.values()].filter(p => p.runs).map(p => ({ ...p, pct: [...p.q.values()].reduce((a, b) => a + b, 0) }))
-      .sort((a, b) => SORTS[sortBy](a, b) || b.usd - a.usd);
-    const head = ['name', 'runs', 'usd', 'pct'].map(k => `<button type="button" data-sort="${k}" class="${k === sortBy ? 'on' : ''}">${esc(t('spend.planBy.' + k))}</button>`).join('');
-    const quotaName = q => LIMIT_NAMES[q] ?? q;
-    const runsTip = p => {
-      const until = p.last ? t('spend.planUntil', `${quotaName(p.last)} ${resetFmt.format(new Date(p.until))}`) : '';
-      return [p.scheduled ? t('spend.planSched', Math.round(p.sched), Math.round(p.runs - p.sched)) : t('spend.planOther'), until].filter(Boolean).join('\n');
-    };
-    const planBlock = byRole.length ? `<details class="limits-plan"${spendState.planOpen ? ' open' : ''}><summary>${esc(t('spend.plan'))}</summary><ul><li class="head">${head}<span></span></li>${byRole.map(p => `<li><span class="who" title="${esc(p.name)}">${esc(p.name)}</span><span class="n" data-tip="${esc(runsTip(p))}">${esc(t('spend.runs', Math.round(p.runs)))}</span><b>${esc(fmtCost(p.usd))}</b><span class="pct">+${esc(fmtPercent(p.pct))}</span><span class="shares">${[...p.q].sort((a, b) => b[1] - a[1]).filter(([, v]) => v >= 0.05).map(([q, v]) => `${esc(quotaName(q))} +${esc(fmtPercent(v))}`).join(', ')}</span></li>`).join('')}</ul></details>` : '';
-    return `<ul>${rows}</ul>${lostLine}${planBlock}`;
+    return `<ul>${rows}</ul>${lostLine}`;
     };
     return { render, fits };
   }
@@ -895,8 +902,6 @@ export function mountDashboard(funnels, opts = {}) {
       const target = body.querySelector('.limits-body');
       if (calc && target) {
         target.innerHTML = calc.render(p);
-        target.querySelector('details.limits-plan')?.addEventListener('toggle', e => { e.stopPropagation(); spendState.planOpen = e.target.open; });
-        target.querySelectorAll('.limits-plan li.head button').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); spendState.planSort = b.dataset.sort; redraw(); }));
         bindQuotaSwitches(target, redraw);
       }
     };
@@ -1166,10 +1171,8 @@ export function mountDashboard(funnels, opts = {}) {
       body.querySelector('details.limits:not(.scripts)')?.addEventListener('toggle', e => { spendState.limitsOpen = e.target.open; });
       bindPace(body, rows, draw);
       bindQuotaSwitches(body, draw);
-      body.querySelector('details.limits-plan')?.addEventListener('toggle', e => { e.stopPropagation(); spendState.planOpen = e.target.open; });
       body.querySelector('details.scripts')?.addEventListener('toggle', e => { spendState.scriptsOpen = e.target.open; });
       const on = (sel, fn) => body.querySelectorAll(sel).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); fn(b); draw(); }));
-      on('.limits-plan li.head button', b => { spendState.planSort = b.dataset.sort; });
       on('.spend-periods button', b => { period = Number(b.dataset.p); try { localStorage.setItem(periodKey(u), String(period)); } catch {} });
       on('.spend-split button', b => { spendState.split = b.dataset.s; });
       on('.spend-list li.pick', b => { spendState.funnel = b.dataset.f; });
@@ -1243,7 +1246,7 @@ export function mountDashboard(funnels, opts = {}) {
   });
   let tipTimer;
   function showTip(e, h) {
-    tip.classList.remove('over');
+    tip.classList.remove('over', 'wide');
     if (h.type === 'result') tip.textContent = h.title;
     else if (h.type === 'fold') tip.textContent = h.text ?? t('board.unfold', h.f.title);
     else if (h.type === 'tasks') tip.textContent = t('tasks.count', h.f.tasks.length);
@@ -2241,19 +2244,39 @@ export function mountDashboard(funnels, opts = {}) {
   };
   const dropTip = () => { clearTimeout(tipWait); tipFor = null; if (tip.classList.contains('over')) tip.hidden = true; };
   const tipMove = e => {
-    const el = e.target.closest('[data-tip]');
+    const el = e.target.closest('[data-tip], [data-tip-html]');
     if (!el || e.pointerType === 'touch') return dropTip();
     tipAt = { x: e.clientX, y: e.clientY };
     // The same thing, or the same hint on its redrawn copy (the card's title redraws as the agent goes
     // on): it stays and moves with the mouse.
     const shown = !tip.hidden && tip.classList.contains('over');
-    if (el === tipFor || (shown && tip.textContent === el.dataset.tip)) { tipFor = el; if (shown) placeTip(); return; }
+    if (el === tipFor || (shown && tipSaid === tipOf(el))) { tipFor = el; if (shown) placeTip(); return; }
     dropTip(); tipFor = el;
     tipWait = setTimeout(() => {
       if (tipFor !== el || !el.isConnected) return;
-      tip.textContent = el.dataset.tip; tip.classList.add('over'); tip.hidden = false; placeTip();
+      showOver(el);
     }, 100);
   };
+  // A hint is text (data-tip), or a table built here (data-tip-html: a quota's roles until its reset).
+  let tipSaid = null;
+  const tipOf = el => el.dataset.tipHtml ?? el.dataset.tip;
+  const showOver = el => {
+    tipSaid = tipOf(el);
+    if (el.dataset.tipHtml != null) tip.innerHTML = el.dataset.tipHtml; else tip.textContent = el.dataset.tip;
+    tip.classList.toggle('wide', el.dataset.tipHtml != null);
+    tip.classList.add('over'); tip.hidden = false; placeTip();
+  };
+  // A phone has no hover: a touch on a quota shows its table for a while, until the next touch.
+  let tipTimer2 = 0;
+  pop.addEventListener('pointerup', e => {
+    if (e.pointerType !== 'touch') return;
+    const el = e.target.closest('[data-tip-html]');
+    clearTimeout(tipTimer2);
+    if (!el) return dropTip();
+    tipAt = { x: e.clientX, y: e.clientY }; tipFor = el;
+    showOver(el);
+    tipTimer2 = setTimeout(dropTip, 5000);
+  });
   for (const el of [pop, spendBtn].filter(Boolean)) {
     el.addEventListener('pointermove', tipMove);
     el.addEventListener('pointerleave', dropTip);

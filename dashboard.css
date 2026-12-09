@@ -106,6 +106,14 @@ body {
 #tip[hidden] { display: none; }
 /* Over a card: a cost's tokens by kind, one per line, above the card. */
 /* A card's hint: its own lines, and a long one wraps rather than running across the screen. */
+#tip.over.wide { max-width: min(460px, calc(100vw - 16px)); white-space: normal; }
+#tip .qt-head { font-weight: 600; }
+#tip .qt-line, #tip .qt-none { color: #D8CFC2; white-space: pre-line; }
+#tip table.qt { border-collapse: collapse; margin-top: 4px; font-size: 12px; }
+#tip table.qt th { color: #B8AE9F; font-weight: 500; text-align: right; padding: 0 0 0 10px; }
+#tip table.qt td { text-align: right; padding: 0 0 0 10px; white-space: nowrap; }
+#tip table.qt td:first-child { text-align: left; padding: 0; white-space: normal; }
+#tip table.qt tr.more td { color: #B8AE9F; }
 #tip.over { z-index: 40; white-space: pre-wrap; overflow-wrap: anywhere; max-width: min(300px, calc(100vw - 16px)); line-height: 1.5; }
 #pop [data-tip] { cursor: help; }
 #pop .btn[data-tip], #pop button[data-tip], #pop .pick[data-tip] { cursor: pointer; }
@@ -590,7 +598,6 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 /* The forecast to the reset: lighter, from what is used to where it will be; its mark before the bar. */
 #pop details.limits .bar i.fc { position: absolute; top: 0; opacity: 0.35; }
 #pop details.limits .fc-icon { display: inline-flex; cursor: help; }
-#pop details.limits details.limits-plan { margin-top: 10px; }
 /* The pace over the limits: a slider ×1/8 to ×8 on the limits' own bar (square, the bars' brown), its
    thumb the gold of the board's switches; a mark under each stop (the thumb's middle), the one set bold.
    The forecast below plays at it while it moves; letting it go sets it. */
@@ -610,15 +617,6 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
 #pop details.limits .pace-marks span:first-child { transform: translateX(-7px); }   /* the ends stay inside */
 #pop details.limits .pace-marks span:last-child { transform: translateX(calc(-100% + 7px)); }
 #pop details.limits .pace-marks .now { color: var(--text); font-weight: 600; }
-#pop details.limits details.limits-plan ul { grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1.2fr); font-size: 13px; }
-#pop details.limits details.limits-plan .pct { white-space: nowrap; }
-/* The column titles: a click sorts by it (the one sorted by underlined). */
-#pop details.limits details.limits-plan li.head button { all: unset; cursor: pointer; color: var(--muted); font-size: 12px; white-space: nowrap; }
-#pop details.limits details.limits-plan li.head button:hover { color: inherit; }
-#pop details.limits details.limits-plan li.head button.on { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-#pop details.limits details.limits-plan .n { color: var(--muted); white-space: nowrap; text-align: left; cursor: help; }
-#pop details.limits details.limits-plan b { text-align: left; min-width: 0; }
-#pop details.limits details.limits-plan .shares { color: var(--muted); font-size: 12px; }
 #pop details.limits .limits-lost { margin: 10px 0 0; color: #FF5A4E; font-size: 13px; cursor: help; }
 #pop details.limits b { font-weight: 600; text-align: right; min-width: 44px; }
 #pop details.scripts ul { grid-template-columns: minmax(120px, 1fr) auto auto auto; }

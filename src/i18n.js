@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=ce1cbf09';
-import vi from './lang/vi.js?v=ce1cbf09';
-import ja from './lang/ja.js?v=ce1cbf09';
-import pt from './lang/pt.js?v=ce1cbf09';
-import tr from './lang/tr.js?v=ce1cbf09';
-import ko from './lang/ko.js?v=ce1cbf09';
+import es from './lang/es.js?v=5101bd5b';
+import vi from './lang/vi.js?v=5101bd5b';
+import ja from './lang/ja.js?v=5101bd5b';
+import pt from './lang/pt.js?v=5101bd5b';
+import tr from './lang/tr.js?v=5101bd5b';
+import ko from './lang/ko.js?v=5101bd5b';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -388,8 +388,11 @@ const STRINGS = {
   'spend.pick': L('Show this funnel only', 'Показать только эту воронку', '只看这个漏斗', 'แสดงเฉพาะกรวยนี้'),
   'spend.runs': L((n) => `${n} run${n === 1 ? '' : 's'}`, (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'запуск' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'запуска' : 'запусков'}`, (n) => `${n} 次运行`, (n) => `${n} ครั้ง`),
   'spend.limits': L('Limits', 'Лимиты', '额度', 'โควตา'),
-  'spend.plan': L('By role until the resets', 'По ролям до сбросов'),
-  // The pace: one setting for all the agents, apart from their schedules (Limits).
+  'spend.qtHead': L((q, d) => `${q} · resets ${d}`, (q, d) => `${q} · сброс ${d}`),
+  'spend.qtRuns': L('Runs', 'Запуски'),
+  'spend.qtQuota': L('Of it', 'Квоты'),
+  'spend.qtMore': L((n) => `… ${n} more`, (n) => `… ещё ${n}`),
+  'spend.qtNone': L('No role runs on it until its reset', 'До сброса роли на ней не работают'),
   'pace.title': L('Pace', 'Темп'),
   'pace.tip': L('One pace for all agents, apart from their schedules: slower runs them less often, faster more often.', 'Один темп для всех агентов поверх их расписаний: медленнее — реже, быстрее — чаще.'),
   'pace.fits': L(p => `Quotas last at ${p} and slower`, p => `Квот хватит при темпе ${p} и медленнее`),
@@ -401,15 +404,6 @@ const STRINGS = {
   'pace.byYou': L('by you', 'вами'),
   'pace.byAgent': L(n => `by ${n}`, n => `агентом ${n}`),
   'launch.pace': L(p => `pace ${p}`, p => `темп ${p}`),
-  'spend.planBy.name': L('Role', 'Роль'),
-  'spend.planBy.runs': L('Runs', 'Запуски'),
-  'spend.planBy.usd': L('$', '$'),
-  'spend.planBy.pct': L('Of the quotas', 'Квот всего'),
-  'spend.planSched': L((sched, manual) => `On the schedule: ${sched}${manual ? `\nRun now: ${manual}, at last week's pace` : ''}\nMessages, answers to its questions and agents' replies are part of the runs: in their $ and share of the quotas`,
-    (sched, manual) => `По расписанию: ${sched}${manual ? `\n«Запустить сейчас»: ${manual}, в темпе прошлой недели` : ''}\nСообщения, ответы на его вопросы и ответы агентов входят в запуски: в их $ и долю квот`),
-  'spend.planOther': L("No schedule: its runs on messages and Run now at last week's pace; answers to its questions and agents' replies are part of them",
-    'Без расписания: запуски на сообщения и «Запустить сейчас» в темпе прошлой недели; ответы на его вопросы и ответы агентов входят в них'),
-  'spend.planUntil': L(until => `Counted until the reset of ${until}`, until => `Считаются до сброса ${until}`),
   'spend.lost': L((runs, usd) => `Until the resets ≈ ${runs} won't start (≈ ${usd}): every quota of their roles at its limit or off`, (runs, usd) => `До сбросов не состоится ≈ ${runs} (≈ ${usd}): у их ролей все квоты на пороге или выключены`),
   'spend.fcOk': L(p => `By the reset ≈ ${p}: enough`, p => `К сбросу ≈ ${p}: хватает`),
   'spend.fcTight': L(p => `By the reset ≈ ${p}: at the roles' limit (95%), no more runs start on it`, p => `К сбросу ≈ ${p}: на пороге ролей (95%), новые запуски на ней не начнутся`),
