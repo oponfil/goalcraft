@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=99259152';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=99259152';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=99259152';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=99259152';
-import { runsIn, runStart } from './runs.js?v=99259152';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=5a02ea5f';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=5a02ea5f';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=5a02ea5f';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=5a02ea5f';
+import { runsIn, runStart } from './runs.js?v=5a02ea5f';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1549,12 +1549,16 @@ export function mountDashboard(funnels, opts = {}) {
     return sameCron(everyCron(p.step, off, dow), cron) ? { every: p.step, off, dow } : { own: true };
   };
   const hhmm = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-  // The starts to pick from in a period, every 5 minutes ("from 0:00", "from 0:05"…), and the one it has
-  // if that isn't one of them (an older schedule at :07).
-  const startOptions = (step, off) => {
-    const list = []; for (let x = 0; x < periodOf(step); x += 5) list.push(x);
-    if (!list.includes(off)) list.push(off), list.sort((a, b) => a - b);
-    return list.map(x => `<option value="${x}"${x === off ? ' selected' : ''}>${esc(t('launch.startAt'))} ${hhmm(x)}</option>`).join('');
+  // The start in a period, picked in two lists: the hour ("from 7") and the minute, every 5 (":30"; also
+  // the one it has if that isn't one of them, an older schedule at :07). One list of every 5 minutes was
+  // 288 long for a daily one. A period of an hour or less has no hour to pick: just the minute ("from :15").
+  const startHtml = (step, off) => {
+    const period = periodOf(step), byHour = period > 60, h = Math.floor(off / 60), m = off % 60;
+    const mins = []; for (let x = 0; x < Math.min(60, period); x += 5) mins.push(x);
+    if (!mins.includes(m)) mins.push(m), mins.sort((a, b) => a - b);
+    const hours = byHour ? Array.from({ length: period / 60 }, (_, i) => i) : [0];
+    return `<select class="l-h"${byHour ? '' : ' hidden'}>${hours.map(x => `<option value="${x}"${x === h ? ' selected' : ''}>${esc(t('launch.startAt'))} ${x}</option>`).join('')}</select>`
+      + `<select class="l-m">${mins.map(x => `<option value="${x}"${x === m ? ' selected' : ''}>${byHour ? '' : esc(t('launch.startAt')) + ' '}:${String(x).padStart(2, '0')}</option>`).join('')}</select>`;
   };
   // The schedule in words for the title: its times, "every hour at :48" or "every 3 h from 0:48"; another cron as it is.
   const scheduleWords = cron => {
@@ -1693,7 +1697,7 @@ export function mountDashboard(funnels, opts = {}) {
       <div class="l-row"><label class="l-sched" data-tip="${esc(t('launch.scheduleTip'))}"><input type="checkbox" class="switch l-on"${l.schedule_on && l.schedule ? ' checked' : ''}>${esc(t('launch.schedule'))}</label>${guide}</div>
       <div class="l-pace"><select class="l-every"><option value="own"${form.own ? ' selected' : ''}>${esc(t('launch.ownTimes'))}</option>${EVERY.map(m => `<option value="${m}"${form.every === m ? ' selected' : ''}>${esc(everyName(m))}</option>`).join('')}</select>
         <div class="l-when"><select class="l-dow"${form.every === 10080 ? '' : ' hidden'}>${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}"${form.dow === d ? ' selected' : ''}>${esc(new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(new Date(2024, 0, 7 + d)))}</option>`).join('')}</select>
-          <select class="l-at"${form.own ? ' hidden' : ''}>${startOptions(form.every ?? 60, form.off ?? 0)}</select>
+          <span class="l-at"${form.own ? ' hidden' : ''}>${startHtml(form.every ?? 60, form.off ?? 0)}</span>
           <input class="l-times" value="${esc(form.own ? timesOf(l.schedule) : '')}" placeholder="${esc(t('launch.times'))}"${form.own ? '' : ' hidden'}></div></div>
       <p class="pop-note l-free"${l.schedule && l.schedule_on ? ' hidden' : ''}>${esc(t('launch.noSchedule'))}</p>
       ${computer}
@@ -1719,6 +1723,7 @@ export function mountDashboard(funnels, opts = {}) {
     box.querySelector('.l-on').addEventListener('change', e => { box.querySelector('.l-free').hidden = e.target.checked; });
     // How often, from what time, on which day (weekly), or own times typed: each shows only where it counts.
     const every = box.querySelector('.l-every'), at = box.querySelector('.l-at'), dow = box.querySelector('.l-dow'), times = box.querySelector('.l-times');
+    const atOff = () => +at.querySelector('.l-h').value * 60 + +at.querySelector('.l-m').value;
     let touched = false;  // the schedule's own controls changed: a role with none so far gets this one
     // Another period: the starts in it, the one picked kept as far as it fits ("from 10:30" daily is
     // "from 0:30" every 2 h).
@@ -1726,8 +1731,8 @@ export function mountDashboard(funnels, opts = {}) {
       const own = every.value === 'own';
       times.hidden = !own; at.hidden = own; dow.hidden = every.value !== '10080';
       if (own) { if (!times.value.trim()) times.value = l.schedule ? timesOf(l.schedule) : ''; times.focus(); return; }
-      const step = +every.value, off = +at.value % periodOf(step);
-      at.innerHTML = startOptions(step, off - off % 5);
+      const step = +every.value, off = atOff() % periodOf(step);
+      at.innerHTML = startHtml(step, off - off % 5);
     });
     for (const el of [every, at, dow, times]) el.addEventListener('change', () => { touched = true; });
     // Another Antigravity model: the efforts it has, the one picked kept when it has it too.
@@ -1797,7 +1802,7 @@ export function mountDashboard(funnels, opts = {}) {
         schedule = cronOf(text);
         if (!schedule) return say(t('launch.badTimes'));
       } else if (touched || l.schedule || on) {
-        schedule = everyCron(+every.value, +at.value, +dow.value);
+        schedule = everyCron(+every.value, atOff(), +dow.value);
       }
       if (schedule && cronMinGap(schedule) < MIN_GAP) return say(t('launch.tooOften', MIN_GAP));
       // Those of apps the main computer doesn't have stay as they are, in their places.
