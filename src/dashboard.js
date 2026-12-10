@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=cf698363';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=cf698363';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=cf698363';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=cf698363';
-import { runsIn, runStart } from './runs.js?v=cf698363';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=3ce54fff';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=3ce54fff';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=3ce54fff';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=3ce54fff';
+import { runsIn, runStart } from './runs.js?v=3ce54fff';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -358,11 +358,11 @@ export function mountDashboard(funnels, opts = {}) {
     const built = [scale, track.parentElement.clientHeight, ...scene.funnels.map(f => `${f.id ?? ''}:${f.title}:${f.theme ?? ''}:${scene.isFolded(f)}`)].join('|');
     if (built === titlesBuilt) return;
     titlesBuilt = built; badgesShown = '';
-    // A folded funnel's title is as narrow as its strip, with just a » that opens it (so does a click
-    // anywhere on it), level with the « that folds an open one; its name and badges are on the strip.
+    // A folded funnel's title is as narrow as its strip, with just the » that opens it, level with the «
+    // that folds an open one; its name and badges are on the strip. Elsewhere it is dragged, as a title is.
     track.innerHTML = scene.funnels.map((f, fi) => scene.isFolded(f)
-      ? `<div class="col-title folded" data-fi="${fi}" style="left:${scene.x0(fi) * scale}px;width:${scene.colW(fi) * scale}px" title="${esc(t('board.unfold', f.title))}">
-        <span class="fold-btn" aria-hidden="true">»</span></div>`
+      ? `<div class="col-title folded" data-fi="${fi}" style="left:${scene.x0(fi) * scale}px;width:${scene.colW(fi) * scale}px" title="${esc(f.title)}">
+        <button type="button" class="fold-btn" aria-label="${esc(t('board.unfold'))}" title="${esc(t('board.unfold'))}">»</button></div>`
       : `<div class="col-title" data-fi="${fi}" style="left:${scene.x0(fi) * scale}px;width:${scene.colW(fi) * scale}px">
         <button type="button" class="tasks-btn" hidden>${TASKS_ICON}<span></span></button><span class="name">${esc(f.title)}</span><span class="badge" hidden></span><span class="badge warn" hidden></span><button type="button" class="fold-btn" aria-label="${esc(t('board.fold'))}" title="${esc(t('board.fold'))}">«</button></div>`).join('');
     const h = track.parentElement.clientHeight / scale;
@@ -1192,7 +1192,7 @@ export function mountDashboard(funnels, opts = {}) {
   // done (MCP set_tasks); the person sees the list, most urgent first.
   track.addEventListener('click', e => {
     const fb = e.target.closest('button.fold-btn');
-    if (fb) return fold(scene.funnels[+fb.closest('.col-title').dataset.fi], true);
+    if (fb) { const f = scene.funnels[+fb.closest('.col-title').dataset.fi]; return fold(f, !scene.isFolded(f)); }
     const b = e.target.closest('.tasks-btn');
     if (b) showPop(e, tasksCard(scene.funnels[+b.closest('.col-title').dataset.fi]));
   });
@@ -1211,35 +1211,45 @@ export function mountDashboard(funnels, opts = {}) {
       <ol class="tasks">${items}</ol>`;
   }
 
-  // Drag a funnel by its title in the header to reorder.
-  let drag = null;
-  track.addEventListener('pointerdown', e => {
-    const el = e.target.closest('.col-title');
-    if (!el || e.target.closest('.tasks-btn, button.fold-btn')) return;
-    drag = { from: +el.dataset.fi, x0: e.clientX, moved: false };
-    track.setPointerCapture(e.pointerId);
-  });
-  track.addEventListener('pointermove', e => {
-    if (!drag) return;
+  // Drag a funnel by its title in the header to reorder; a folded one by its strip too.
+  let drag = null, dropped = false;  // dropped: a drag just ended on the scene, so its click is no click
+  const dragFrom = (fi, e, el) => { drag = { from: fi, x0: e.clientX, moved: false, el }; el.setPointerCapture(e.pointerId); };
+  const dragMove = e => {
+    if (!drag) return false;
     if (Math.abs(e.clientX - drag.x0) > 6) drag.moved = true;
     if (drag.moved) {
       scene.dropAt = scene.gapAt(toLogical(e)[0]);
-      track.classList.add('dragging');
-      hidePop();
+      track.classList.add('dragging'); canvas.style.cursor = 'grabbing';
+      hidePop(); tip.hidden = true;
     }
-  });
-  track.addEventListener('pointerup', () => {
+    return true;
+  };
+  const dragEnd = () => {
     if (!drag) return;
+    dropped = drag.moved && drag.el === canvas;
     if (drag.moved && scene.dropAt !== null) { scene.moveFunnel(drag.from, scene.dropAt); saveOrder(); buildTitles(); }
-    // A click (no drag) on a folded funnel's title opens it.
-    else if (!drag.moved && scene.isFolded(scene.funnels[drag.from])) fold(scene.funnels[drag.from], false);
     scene.dropAt = null; drag = null;
     track.classList.remove('dragging');
+  };
+  track.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.col-title');
+    if (!el || e.target.closest('.tasks-btn, button.fold-btn')) return;
+    dragFrom(+el.dataset.fi, e, track);
   });
+  track.addEventListener('pointermove', dragMove);
+  track.addEventListener('pointerup', dragEnd);
+  canvas.addEventListener('pointerdown', e => {
+    const h = scene.hitTest(...toLogical(e));
+    if (h?.type === 'fold') dragFrom(scene.fi(h.f), e, canvas);
+  });
+  canvas.addEventListener('pointerup', dragEnd);
 
   canvas.addEventListener('pointermove', e => {
+    if (drag && dragMove(e)) return;
     const h = scene.hitTest(...toLogical(e));
-    canvas.style.cursor = h && h.type !== 'stage' && h.type !== 'result' && (h.type !== 'count' || opts.history) ? 'pointer' : 'default';
+    // A folded funnel's strip is a handle: it is dragged to another place.
+    if (h?.type === 'fold') canvas.style.cursor = 'grab';
+    else canvas.style.cursor = h && h.type !== 'stage' && h.type !== 'result' && (h.type !== 'count' || opts.history) ? 'pointer' : 'default';
     // A tank shows only its number and flow; what it holds pops up on hover. The sheet on top says
     // where the list it opens is kept.
     if (!['stage', 'count', 'source', 'guide', 'result', 'agent', 'fold', 'tasks'].includes(h?.type) || e.pointerType === 'touch') return (tip.hidden = true);
@@ -1249,7 +1259,7 @@ export function mountDashboard(funnels, opts = {}) {
   function showTip(e, h) {
     tip.classList.remove('over', 'wide');
     if (h.type === 'result') tip.textContent = h.title;
-    else if (h.type === 'fold') tip.textContent = h.text ?? t('board.unfold', h.f.title);
+    else if (h.type === 'fold') tip.textContent = h.text ?? h.f.title;
     else if (h.type === 'tasks') tip.textContent = t('tasks.count', h.f.tasks.length);
     else if (h.type === 'agent') tip.textContent = agentTip(h.a);
     else if (h.type === 'source') tip.textContent = t('board.sheet', sheetPlace(h.url));
@@ -1305,10 +1315,11 @@ export function mountDashboard(funnels, opts = {}) {
   }
 
   canvas.addEventListener('click', e => {
+    if (dropped) { dropped = false; return; }
     const h = scene.hitTest(...toLogical(e));
     if (!h) return hidePop();
-    // A folded funnel's strip opens it.
-    if (h.type === 'fold') return fold(h.f, false);
+    // A folded funnel's strip is only dragged; its » opens it.
+    if (h.type === 'fold') return;
     // Its tasks' count on the strip opens them, as the clipboard by an open funnel's title does.
     if (h.type === 'tasks') { tip.hidden = true; return showPop(e, tasksCard(h.f)); }
     // A tank's number and its +N open its history: how much it grew each day.

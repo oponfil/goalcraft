@@ -686,5 +686,4 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
   color: var(--text); font: 700 13px/18px var(--font); text-align: center; cursor: pointer; opacity: 0.55; text-shadow: none; }
 .col-title:hover .fold-btn, .col-title .fold-btn:focus-visible { opacity: 1; }
 .col-title .fold-btn:hover { background: rgba(27, 23, 20, 0.9); }
-.col-title.folded { cursor: pointer; }
 .col-title.folded .fold-btn { right: auto; left: 50%; transform: translateX(-50%); }

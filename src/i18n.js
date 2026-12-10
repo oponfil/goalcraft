@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=cf698363';
-import vi from './lang/vi.js?v=cf698363';
-import ja from './lang/ja.js?v=cf698363';
-import pt from './lang/pt.js?v=cf698363';
-import tr from './lang/tr.js?v=cf698363';
-import ko from './lang/ko.js?v=cf698363';
+import es from './lang/es.js?v=3ce54fff';
+import vi from './lang/vi.js?v=3ce54fff';
+import ja from './lang/ja.js?v=3ce54fff';
+import pt from './lang/pt.js?v=3ce54fff';
+import tr from './lang/tr.js?v=3ce54fff';
+import ko from './lang/ko.js?v=3ce54fff';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -588,7 +588,7 @@ const STRINGS = {
   'board.guide': L((where) => `Open the notes in ${where}`, (where) => `Открыть заметки в ${where}`, (where) => `在 ${where} 中打开笔记`, (where) => `เปิดโน้ตใน ${where}`),
   'board.close': L('Close', 'Закрыть', '关闭', 'ปิด'),
   'board.fold': L('Fold to a strip', 'Свернуть в полоску', '折叠成窄条', 'ย่อเป็นแถบ'),
-  'board.unfold': L(n => `Open ${n}`, n => `Развернуть: ${n}`, n => `展开 ${n}`, n => `ขยาย ${n}`),
+  'board.unfold': L('Open', 'Развернуть', '展开', 'ขยาย'),
   'board.zoomOut': L('Zoom out', 'Мельче', '缩小', 'ย่อ'),
   'board.zoomIn': L('Zoom in', 'Крупнее', '放大', 'ขยาย'),
   'board.goalReached': L('goal reached ✓', 'цель достигнута ✓', '目标已达成 ✓', 'ถึงเป้าหมายแล้ว ✓'),
