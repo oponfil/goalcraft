@@ -62,7 +62,11 @@ function quotas(readings: Row[]) {
 // is under the role's limit, the first (mode priority), or the one whose quota would go unused soonest
 // before the role's next start (mode even): all its rest if its quota resets before then, else the rest
 // times the share of the time to its reset that passes until then. Ties go by order.
-export function choose(role: Row, executors: Row[], keys: Row[], q: Map<string, Row>, now: number, horizonMs: number, skip = new Set<string>()) {
+// Evenly, a quota's rest is what is left of it past what the roles bound to it (reserved) will want of
+// it until its reset: a role that can go elsewhere leaves that room to those that can't. Only when every
+// one of its quotas is down to that does it take of the room kept (rather than not run).
+export function choose(role: Row, executors: Row[], keys: Row[], q: Map<string, Row>, now: number, horizonMs: number, skip = new Set<string>(),
+  reserved: (quota: string) => number = () => 0) {
   const used = (ex: Row) => {
     const r = q.get(quotaOf(ex.app, ex.model).join('|'))
     if (!r) return { week: 0, resets: null as number | null }
@@ -76,13 +80,74 @@ export function choose(role: Row, executors: Row[], keys: Row[], q: Map<string, 
     && used(ex).week < Number(role.quota_limit ?? 95))
   if (!ok.length) return null
   if (role.mode === 'priority') return ok[0]
+  const limit = Number(role.quota_limit ?? 95)
+  const free = (ex: Row) => limit - used(ex).week - reserved(quotaKey(ex))
+  const roomy = ok.filter(ex => free(ex) > 0)
   const score = (ex: Row) => {
     const { week, resets } = used(ex)
-    const rest = 100 - week
+    const rest = roomy.length ? free(ex) : 100 - week
     if (resets == null || resets - now <= horizonMs) return rest
     return rest * horizonMs / (resets - now)
   }
-  return ok.reduce((best, ex) => score(ex) > score(best) + 1e-9 ? ex : best)
+  return (roomy.length ? roomy : ok).reduce((best, ex) => score(ex) > score(best) + 1e-9 ? ex : best)
+}
+
+// What each quota is kept for: the roles bound to it (in order, the first of their executors; evenly,
+// those whose executors are all on it) will take that much of it until its next reset: as many starts as
+// they had in the last week (on every app: a schedule's runs and the messages and answers between them),
+// times the share of a week left until then, each what a start of theirs took of that quota (their share
+// of it over their starts there; on a quota they didn't run on, an average start there of the roles that
+// did). One that didn't start in the last week: its schedule's runs until then at the pace. A start's
+// share of a quota is its limit_used, else its $ at the quota's % per $ (limit_rates), as the board
+// counts it. The board's forecast keeps the same room (src/dashboard.js, simulate). Returns, for a role,
+// each quota's room kept for the others.
+const WEEK_MS = 7 * 86400e3
+export function reserves(roles: Row[], execs: Row[], usage: Row[], starts: Row[], rates: Row[], q: Map<string, Row>, offQuotas: Set<string>, now: number, pace: number) {
+  const perDollar = new Map(rates.map((r: Row) => [`${r.app}|${r.quota ?? ''}`, Number(r.per_dollar)]))
+  const took = new Map<string, number>(), ran = new Map<string, number>()  // role|quota → % and starts in the last week
+  const sum = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n)
+  for (const u of usage) {
+    const [app, g] = quotaOf(u.app, u.model), pd = perDollar.get(`${app}|${g}`)
+    const pct = u.limit_used != null ? Number(u.limit_used) : u.cost_usd != null && pd ? Number(u.cost_usd) * pd : 0
+    if (pct) sum(took, `${u.funnel_id}|${u.agent}|${quotaKey(u)}`, pct)
+  }
+  for (const l of starts) if (l.app) sum(ran, `${l.funnel_id}|${l.agent}|${quotaKey(l)}`, 1)
+  // An average start on each quota, of the roles that ran on it.
+  const avg = new Map<string, { pct: number, n: number }>()
+  for (const [k, pct] of took) {
+    const n = ran.get(k)
+    if (!n) continue
+    const quota = k.split('|')[2], a = avg.get(quota) ?? { pct: 0, n: 0 }
+    a.pct += pct; a.n += n; avg.set(quota, a)
+  }
+  const perStart = (rk: string, quota: string) => {
+    const n = ran.get(`${rk}|${quota}`), a = avg.get(quota)
+    return n ? (took.get(`${rk}|${quota}`) ?? 0) / n : a?.n ? a.pct / a.n : 0
+  }
+  const resetOf = (quota: string) => {
+    const [app, g] = quota.split(':'), r = q.get(`${app}|${g ?? ''}`)
+    const t = r?.week_resets_at ? Date.parse(r.week_resets_at) : null
+    return t != null && t > now ? t : now + WEEK_MS
+  }
+  const runsUntil = (role: Row, until: number) => {
+    let n = 0
+    try { const it = cronParser.parseExpression(role.schedule, { currentDate: new Date(now), tz: role.time_zone }); while (n < 5000 && it.next().getTime() <= until) n++ } catch { return 0 }
+    return n * pace
+  }
+  const mine = new Map<string, [string, number]>(), total = new Map<string, number>()
+  for (const role of roles) {
+    const rk = `${role.funnel_id}|${role.agent}`
+    const qs = [...new Set(execs.filter((e: Row) => e.funnel_id === role.funnel_id && e.agent === role.agent && e.enabled && e.app)
+      .map(quotaKey).filter((k: string) => !offQuotas.has(k)))]
+    const bound = role.mode === 'priority' ? qs[0] : qs.length === 1 ? qs[0] : null
+    if (!bound) continue
+    const until = resetOf(bound), week = [...ran].reduce((n, [k, m]) => k.startsWith(`${rk}|`) ? n + m : n, 0)
+    const pct = perStart(rk, bound) * (week ? week * Math.min(1, (until - now) / WEEK_MS) : role.schedule && role.schedule_on ? runsUntil(role, until) : 0)
+    if (!pct) continue
+    mine.set(rk, [bound, pct])
+    total.set(bound, (total.get(bound) ?? 0) + pct)
+  }
+  return (rk: string) => (quota: string) => (total.get(quota) ?? 0) - (mine.get(rk)?.[0] === quota ? mine.get(rk)![1] : 0)
 }
 
 // A Basic Memory web link (app.basicmemory.com/notes?id=cloud|<workspace>|<project>|<note>) with how to
@@ -184,10 +249,29 @@ export async function dispatch(admin: any, user: string, key: Row) {
     // This week's runs and the plan's limit (Free 100, Pro none; launch_week, 20261201020000_launch_limit.sql).
     admin.rpc('launch_week', { u: user }),
   ])
+  // The last week's runs on the quotas and each quota's % per $: the room kept for the roles bound to one.
+  const usage: Row[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await admin.from('agent_usage').select('funnel_id, agent, app, model, cost_usd, limit_used')
+      .eq('user_id', user).gte('started_at', iso(now - WEEK_MS)).order('started_at').range(from, from + 999)
+    if (error || !data?.length) break
+    usage.push(...data)
+    if (data.length < 1000) break
+  }
+  const ran: Row[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await admin.from('role_launches').select('funnel_id, agent, app, model')
+      .eq('user_id', user).gte('started_at', iso(now - WEEK_MS)).order('started_at').range(from, from + 999)
+    if (error || !data?.length) break
+    ran.push(...data)
+    if (data.length < 1000) break
+  }
+  const { data: rates } = await admin.from('limit_rates').select('app, quota, per_dollar').eq('user_id', user)
   if (roles.error || execs.error || open.error || keys.error) throw new Error('orchestrator: read failed')
   if (!roles.data?.length) return []
   const q = quotas(readings.data ?? [])
   const offQuotas = new Set<string>((off.data ?? []).map((r: Row) => r.quota))
+  const keptFor = reserves(roles.data, execs.data ?? [], usage, ran, rates ?? [], q, offQuotas, now, pace)
   const pres = new Map((presence.data ?? []).map((p: Row) => [`${p.funnel_id}|${p.agent}`, p]))
   const fun = new Map((funnels.data ?? []).map((f: Row) => [f.id, f]))
   const offer: Row[] = []
@@ -369,7 +453,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
       if (off) await end(waiting, 'skipped', `its conversation is on ${chatApp(goOn!.chat_url)}, off for this role: its next run reads it`)
       const there = goOn?.chat_computer ?? null
       const allowed = there ? all.filter((k: Row) => k.computer === there) : role.computer_fallback ? all : all.filter((k: Row) => k.computer === home)
-      const ex = off ? null : choose(role, goOn ? mine.filter((e: Row) => e.app === chatApp(goOn.chat_url)) : mine, allowed, q, now, horizon - now, skip)
+      const ex = off ? null : choose(role, goOn ? mine.filter((e: Row) => e.app === chatApp(goOn.chat_url)) : mine, allowed, q, now, horizon - now, skip, keptFor(rk))
       if (!ex && goOn && !off && starts.some((l: Row) => !l.claimed_at && l.id !== waiting.id)) {
         // One in a conversation that can't be reached now (its computer or app is off, say Antigravity
         // closed) doesn't hold up the starts behind it: the role's next run reads what it was for.

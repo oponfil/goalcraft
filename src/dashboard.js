@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=3ce54fff';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=3ce54fff';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=3ce54fff';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=3ce54fff';
-import { runsIn, runStart } from './runs.js?v=3ce54fff';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=c25c9f60';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=c25c9f60';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=c25c9f60';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=c25c9f60';
+import { runsIn, runStart } from './runs.js?v=c25c9f60';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -612,7 +612,7 @@ export function mountDashboard(funnels, opts = {}) {
     // as the orchestrator gives them out. A role's runs until then: on its schedule, and the others it had
     // (answers to messages) at last week's pace; none while it is paused. Each goes to an executor by the
     // role's mode: in order the first whose quota is under the role's limit (95%), evenly the one whose
-    // quota would go unused soonest; and adds what a run of this role took of that quota (its average over
+    // quota would go unused soonest past the room kept there for the roles bound to it; and adds what a run of this role took of that quota (its average over
     // the last week there; on an app it hasn't run on yet, an average run there of the roles that have).
     // 75-95% at the reset is about right; over 95% it runs short (when it runs out, on hover); under 75%
     // some is left unused, so the agents could run more often.
@@ -689,6 +689,26 @@ export function mountDashboard(funnels, opts = {}) {
       if (extra > 0) for (let t = now + 0.5 / extra; t <= until; t += 1 / extra) runs.push({ t, k, l, exs, name, sched: false });
     }
     runs.sort((a, b) => a.t - b.t);
+    // The room kept on each quota for the roles bound to it (in order, the first of their executors;
+    // evenly, those whose executors are all on it), as the orchestrator keeps it: what their runs from a
+    // moment until that quota's reset will take of it. An even role that can go elsewhere leaves it to them.
+    const bound = new Map();
+    for (const r of runs) {
+      const qs = [...new Set(r.exs.map(quotaKey).filter(x => !offQuotas.has(x)))];
+      const b = r.l?.mode === 'even' ? (qs.length === 1 ? qs[0] : null) : qs[0];
+      if (!b || !sim.has(b)) continue;
+      const c = bound.get(b) ?? { ts: [], sum: [] };
+      c.ts.push(r.t); c.sum.push((c.sum.at(-1) ?? 0) + perRun(r.k, b));
+      bound.set(b, c);
+    }
+    const upto = (quota, t) => {
+      const c = bound.get(quota);
+      if (!c) return 0;
+      let lo = 0, hi = c.ts.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (c.ts[m] <= t) lo = m + 1; else hi = m; }
+      return lo ? c.sum[lo - 1] : 0;
+    };
+    const kept = (quota, t) => { const s = sim.get(quota); return s ? upto(quota, s.reset) - upto(quota, t) : 0; };
     // Each run's role's next one (how far evenly looks ahead).
     const seen = new Map();
     for (let i = runs.length - 1; i >= 0; i--) { runs[i].next = seen.get(runs[i].k) ?? null; seen.set(runs[i].k, runs[i].t); }
@@ -747,8 +767,11 @@ export function mountDashboard(funnels, opts = {}) {
       let ex = ok[0];
       if (l.mode === 'even') {
         const horizon = (runs[i].next ?? t + 24 * HOUR) - t;
-        const score = e => { const s = q(e), rest = 100 - (s?.used ?? 0); return !s || s.reset - t <= horizon ? rest : rest * horizon / (s.reset - t); };
-        ex = ok.reduce((best, e) => score(e) > score(best) + 1e-9 ? e : best);
+        // Its rest on a quota: past the room kept there for the roles bound to it; only with none left
+        // anywhere does it take of that room.
+        const free = e => limit - (q(e)?.used ?? 0) - kept(quotaKey(e), t), roomy = ok.filter(e => free(e) > 0);
+        const score = e => { const s = q(e), rest = roomy.length ? free(e) : 100 - (s?.used ?? 0); return !s || s.reset - t <= horizon ? rest : rest * horizon / (s.reset - t); };
+        ex = (roomy.length ? roomy : ok).reduce((best, e) => score(e) > score(best) + 1e-9 ? e : best);
       }
       if (sim.get(quotaKey(ex))?.at == null) planRun(k, name, [[quotaKey(ex), 1]], runUsdOn(k, quotaKey(ex)));
       add(quotaKey(ex), perRun(k, quotaKey(ex)), t, k, name);

@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=3ce54fff';
-import vi from './lang/vi.js?v=3ce54fff';
-import ja from './lang/ja.js?v=3ce54fff';
-import pt from './lang/pt.js?v=3ce54fff';
-import tr from './lang/tr.js?v=3ce54fff';
-import ko from './lang/ko.js?v=3ce54fff';
+import es from './lang/es.js?v=c25c9f60';
+import vi from './lang/vi.js?v=c25c9f60';
+import ja from './lang/ja.js?v=c25c9f60';
+import pt from './lang/pt.js?v=c25c9f60';
+import tr from './lang/tr.js?v=c25c9f60';
+import ko from './lang/ko.js?v=c25c9f60';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -507,7 +507,7 @@ const STRINGS = {
   'launch.noSchedule': L('No schedule: the agent says when it runs next; if it names no time, the role is on pause.', 'Без расписания агент сам говорит, когда проснуться; не назвал время — роль на паузе.'),
   'launch.even': L('Evenly by the plans\' quotas', 'Равномерно по квотам'),
   'launch.inOrder': L('In order', 'По порядку'),
-  'launch.evenTip': L((n) => `Now: evenly by the quotas. Each run goes to the executor whose plan's quota would go unused soonest.\nOff: in order, the first in the list whose plan has used under ${n}% of its quota.`, (n) => `Сейчас: равномерно по квотам. Каждый запуск берёт исполнитель, чья квота быстрее всего пропадёт неиспользованной.\nВыключить: по порядку, первый в списке, у кого израсходовано меньше ${n}% квоты.`),
+  'launch.evenTip': L((n) => `Now: evenly by the quotas. Each run goes to the executor whose plan's quota would go unused soonest, leaving room for the roles that can run only there.\nOff: in order, the first in the list whose plan has used under ${n}% of its quota.`, (n) => `Сейчас: равномерно по квотам. Каждый запуск берёт исполнитель, чья квота быстрее всего пропадёт неиспользованной, оставляя место ролям, которым больше некуда.\nВыключить: по порядку, первый в списке, у кого израсходовано меньше ${n}% квоты.`),
   'launch.orderTip': L((n) => `Now: in order. Each run goes to the first in the list whose plan has used under ${n}% of its quota.\nOn: evenly by the quotas, to the executor whose quota would go unused soonest.`, (n) => `Сейчас: по порядку. Запуск берёт первый в списке, у кого израсходовано меньше ${n}% квоты.\nВключить: равномерно по квотам, к тому, чья квота быстрее всего пропадёт неиспользованной.`),
   'launch.computer': L('Computer', 'Компьютер'),
   'launch.computerTip': L('The computer the role starts on.', 'Компьютер, на котором запускается роль.'),
