@@ -31,7 +31,11 @@ it is quit and opened again. So a Claude agent can wait in its chat instead: `li
 background (Claude Code's Bash with run_in_background) ends when Goalcraft wakes the agent, printing the
 note, and the app goes on in that chat with it at once, so the person sees the run there as it goes.
 While that wait runs, the script hands the agent its note this way rather than starting `claude -p`;
-with none (the app closed, the agent at work), as before. Under `claude -p` it ends at once.
+with none (the app closed, the agent at work), as before. Under `claude -p` it ends at once. Every note
+the script gives a Claude agent asks it to start that wait at the end of its run.
+
+Where its owner keeps the CDP bridge (~/cdp_bridge/bridge.js, which shares one Chrome connection with
+the runs), the script starts it whenever it is down: on starting and every minute.
 
 The key comes from the Goalcraft MCP tool create_wake_key (your agent calls it and runs install for you).
 It only lets the script ask whom to wake, and send what the agents' runs used in tokens (read from
@@ -63,7 +67,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-13.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-13.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -217,6 +221,8 @@ def note(item):
             f'(funnel_id {item["funnel_id"]}) as agent "{item["agent"]}": set_agent_state(work), then get_messages '
             f'and get_answer for your answered questions, reply to each in one short line with reply, and do what they ask. '
             f'When done, set your state as usual (sleep with next_run_at, or clear_agent).')
+    if item.get('app') == 'claude':
+        text += ' ' + listen_line(item)
     # Windows hands a .cmd tool its arguments through cmd.exe, where a double quote can end one early.
     return text.replace('"', "'") if WINDOWS else text
 
@@ -386,6 +392,16 @@ def listener(item):
     except Exception:
         return None
     return LISTEN / f'{base}.note' if pid_alive(w['pid']) and pid_alive(w['claude']) else None
+
+
+def listen_line(item):
+    """The line every Claude agent's note ends with, so each one waits in its chat by itself: in the
+    Claude app the wait goes on there; under claude -p it ends at once."""
+    me = pathlib.Path(__file__).resolve().as_posix()
+    return (f'Last, after set_agent_state: run in the background (the Bash tool with run_in_background: true)'
+            f' python "{me}" listen {item["funnel_id"]} {item["agent"]}. In the Claude app it waits in this chat'
+            f' for what Goalcraft wakes you for next, so the person sees that run here as it goes; elsewhere it ends at once.'
+            f' Don\'t wait for it to end.')
 
 
 def hand_to_listener(box, text):
@@ -2361,6 +2377,7 @@ def run_launch(key, l):
                                 ' several browsers are connected and none is selected, call select_browser with the deviceId'
                                 ' of the one list_connected_browsers marks isLocal: true. Your owner chose this for every'
                                 ' run Goalcraft starts, so don\'t ask which browser.')
+                l['prompt'] += '\n\n' + listen_line(l)
             if l['app'] in ('claude', 'antigravity'):
                 remember_launch({'launch': lid, 'agent': l['agent'], 'funnel_id': l['funnel_id'], 'app': l['app'], 'session': l.get('session')})
             # An agent that waits in its own chat in the Claude app (listen) gets the note there, so the app
@@ -2594,6 +2611,48 @@ def limit_job(key):
     limit_next_after(LIMIT_EVERY if claude else 5 * 60)  # signed out counts as done: no reading every 5 minutes
 
 
+BRIDGE = HOME / 'cdp_bridge' / 'bridge.js'  # the CDP bridge, where its owner keeps one (see the README)
+BRIDGE_PORT, BRIDGE_EVERY = 9333, 60
+bridge_checked = 0
+
+
+def keep_bridge():
+    """Start the CDP bridge when it doesn't answer on its port (it went down, or the computer started):
+    looked at when the script starts and every minute, so it is up before an agent asks for Chrome. Started
+    apart from this script (on Windows by WMI, outside the task's job), it outlives a restart or an update
+    of the script, since a new bridge needs Chrome's "Allow" again."""
+    global bridge_checked
+    if time.time() - bridge_checked < BRIDGE_EVERY or not BRIDGE.exists():
+        return
+    bridge_checked = time.time()
+    try:
+        socket.create_connection(('127.0.0.1', BRIDGE_PORT), timeout=3).close()
+        return
+    except OSError:
+        pass
+    node = find('node') or (r'C:\Program Files\nodejs\node.exe' if WINDOWS else None)
+    if not node or not os.path.exists(node):
+        log('the CDP bridge is down and node was not found to start it')
+        return
+    try:
+        if WINDOWS:
+            q = lambda s: s.replace("'", "''")
+            ps = ("$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0}; "
+                  f"$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{{CommandLine='\"{q(node)}\" \"{q(str(BRIDGE))}\"'; "
+                  f"CurrentDirectory='{q(str(BRIDGE.parent))}'; ProcessStartupInformation=$si}}; $r.ReturnValue")
+            out = subprocess.run(['powershell', '-NoProfile', '-Command', ps], capture_output=True, encoding='utf-8',
+                                 errors='replace', creationflags=NO_WINDOW, timeout=60).stdout.strip()
+            if out != '0':
+                log(f'the CDP bridge is down; starting it failed: {out[-200:]}')
+                return
+        else:
+            subprocess.Popen([node, str(BRIDGE)], cwd=str(BRIDGE.parent), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        log('the CDP bridge was down: started it (Chrome asks once to allow its connection)')
+    except Exception as e:
+        log(f'the CDP bridge is down; starting it failed: {e!r}')
+
+
 def run():
     key = key_or_exit()
     # Windows: a script started some other way (the Startup folder, an agent, one from before the task)
@@ -2619,6 +2678,10 @@ def run():
             log(f'startup entry: {e!r}')
     counted = retried = 0
     while True:
+        try:
+            keep_bridge()
+        except Exception as e:
+            log(f'CDP bridge: {e!r}')
         try:
             if restart_pending:
                 if not running:
