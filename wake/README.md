@@ -106,6 +106,16 @@ To stop it on one computer for a while, without uninstalling: on the board, Spen
 
 On Windows run the same commands with `py` (or `python`) instead of `python3`; the log is `%USERPROFILE%\.goalcraft\wake.log`. On Linux it saves the key and asks you to keep `goalcraft-wake.py run` running yourself (cron, systemd).
 
+### A Claude agent's run in the Claude app as it goes
+
+A run the script starts with `claude -p --resume` goes on in the agent's chat in the Claude app, but the app loads a chat once a run of the app: it shows that run only after the app is quit (from the tray or menu bar) and opened again. So a Claude agent can wait for Goalcraft in its own chat instead (from 2026-12-13.1). In that chat it runs, in the background (Claude Code's Bash with `run_in_background`):
+
+```bash
+python3 ~/.goalcraft/goalcraft-wake.py listen <funnel_id> <agent>
+```
+
+While that wait runs, the script hands the agent's note (a message, your answer, a start on the schedule or Run now in that conversation) to it instead of starting `claude -p`: the wait prints the note and ends, and the app goes on in the chat with it at once, so you see the run there as it goes and can write to the agent in the same chat. At the end of the run the agent starts the wait again (the note it printed says so); as on Antigravity, it tells Goalcraft itself how the run went (set_agent_state). Its log says `handed … to its wait in the Claude app`. Without a wait (the app closed or restarted, or the agent still at work) the script wakes the agent with `claude -p` as before, so nothing is missed. The wait ends at once under `claude -p` and outside Claude Code, and when the Claude Code session it runs in ends; the script checks both, by the process ids it keeps in `~/.goalcraft/listen/<funnel_id>.<agent>.json`. After the app is restarted, write to the agent in its chat (or ask another session to) to start its wait again.
+
 ## Launches: Goalcraft starts the roles
 
 Goalcraft can start a funnel's roles itself, one run at a time, each on the executor it chooses (see the main README, [Launch](../README.md#launch-goalcraft-starts-the-roles)). With every check it may hand this computer a start it can do; the script takes it (claim: no other computer starts it too) and starts the app with a short note — who the role is and where its instructions are — in a new conversation, or in the conversation the start goes on in (an answer or another agent's reply: the conversation that asked, its question's or the one an agent wrote from; a message: the role's last; never a new one for these, see the main README); the note says why it starts (the schedule, Run now, a message, your answer, an agent's reply) and, when it isn't ×1, the pace all the agents run at (set in Limits or by an agent: a slower one skips some of a schedule's times, a faster one adds some between them, see the main README), when that conversation is on this computer. In a conversation it goes on in for an answer, a message or a reply, the note is shorter (`resume_prompt`, from 2026-12-01.1): the role's guide and instructions are already there, so it only says why, to report at work, to read its messages and answers and to sleep at the end; in a new conversation it gets the whole note:

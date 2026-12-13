@@ -19,11 +19,19 @@ be resumed in one conversation from outside.
     python3 goalcraft-wake.py limit           read and send the plans' limits now (Claude, Codex, Antigravity, Grok Bot, Kimi), and print them
     python3 goalcraft-wake.py run             the loop itself (what install starts)
     python3 goalcraft-wake.py version         print this script's version
+    python3 goalcraft-wake.py listen <funnel_id> <agent>   wait in a Claude app chat for what wakes that agent (see below)
 
 It updates itself: with every check Goalcraft says which version is out and its SHA-256; a newer one
 is downloaded from goalcraft.ai and put in place only if its hash is that one (so the file on the site
 alone can't change what runs here), then the script starts again. "auto_update": false in
 ~/.goalcraft/wake.json turns that off.
+
+A run `claude -p --resume` starts goes on in the agent's Claude app chat, but the app shows it only once
+it is quit and opened again. So a Claude agent can wait in its chat instead: `listen` run there in the
+background (Claude Code's Bash with run_in_background) ends when Goalcraft wakes the agent, printing the
+note, and the app goes on in that chat with it at once, so the person sees the run there as it goes.
+While that wait runs, the script hands the agent its note this way rather than starting `claude -p`;
+with none (the app closed, the agent at work), as before. Under `claude -p` it ends at once.
 
 The key comes from the Goalcraft MCP tool create_wake_key (your agent calls it and runs install for you).
 It only lets the script ask whom to wake, and send what the agents' runs used in tokens (read from
@@ -55,7 +63,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-06.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-13.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -312,9 +320,122 @@ def who_of(item):
     return f'{item["agent"]} in {item["funnel_id"]} ({", ".join(item["reasons"])})'
 
 
+LISTEN = DIR / 'listen'  # Claude agents that wait in their own chat in the Claude app (listen) for what wakes them
+
+
+def pid_alive(pid):
+    if WINDOWS:
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def processes():
+    """Every process here: pid -> (parent pid, command line)."""
+    if WINDOWS:
+        out = subprocess.run(['powershell', '-NoProfile', '-Command',
+                              'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress'],
+                             capture_output=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW, timeout=60).stdout
+        rows = json.loads(out or '[]')
+        return {r['ProcessId']: (r['ParentProcessId'], r.get('CommandLine') or '') for r in (rows if isinstance(rows, list) else [rows])}
+    out = subprocess.run(['ps', '-axo', 'pid=,ppid=,command='], capture_output=True, text=True, timeout=60).stdout
+    procs = {}
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+            procs[int(parts[0])] = (int(parts[1]), parts[2] if len(parts) > 2 else '')
+    return procs
+
+
+def claude_of(pid):
+    """The Claude Code a process runs under, when it is one that goes on after a turn (the Claude app's
+    session, or claude in a terminal): its pid. None under `claude -p` (a run the wake script started,
+    which ends with its turn) or outside Claude Code."""
+    procs, seen = processes(), set()
+    while pid in procs and pid not in seen:
+        seen.add(pid)
+        parent, line = procs[pid]
+        exe = re.match(r'\s*(?:"([^"]+)"|(\S+))', line)
+        name = os.path.basename((exe.group(1) or exe.group(2)) if exe else '').lower()
+        if name in ('claude', 'claude.exe'):
+            return None if re.search(r'(?:^|\s)(?:-p|--print)(?:\s|=|$)', line) else pid
+        pid = parent
+    return None
+
+
+def listener(item):
+    """The note file of a Claude agent whose wait in its own chat in the Claude app still runs: woken
+    there, the app shows the run as it goes, and the agent answers in the chat the person sees. None: no
+    wait runs (the app was closed, or the agent is at work), so it is woken by `claude -p` as before."""
+    base = f'{item["funnel_id"]}.{item["agent"]}'
+    try:
+        w = json.loads((LISTEN / f'{base}.json').read_text(encoding='utf-8'))
+    except Exception:
+        return None
+    return LISTEN / f'{base}.note' if pid_alive(w['pid']) and pid_alive(w['claude']) else None
+
+
+def hand_to_listener(box, text):
+    tmp = box.with_name(box.name + '.tmp')
+    tmp.write_text(text, encoding='utf-8')
+    os.replace(tmp, box)
+
+
+def listen(funnel, agent):
+    """Wait, in the background of the agent's own chat in the Claude app, for what Goalcraft wakes it for,
+    then print the note and end: the app then goes on in that chat with it, so the person sees the run
+    there as it goes. With none, ends only when that Claude Code does."""
+    sys.stdout.reconfigure(encoding='utf-8')
+    claude = claude_of(os.getpid())
+    if not claude:
+        print('Not in a Claude app chat (or under claude -p): nothing to wait for here. Go on as usual.')
+        return
+    LISTEN.mkdir(parents=True, exist_ok=True)
+    base = f'{funnel}.{agent}'
+    mine, box = LISTEN / f'{base}.json', LISTEN / f'{base}.note'
+    hand_to_listener(mine, json.dumps({'pid': os.getpid(), 'claude': claude}))
+    try:
+        while pid_alive(claude):
+            if box.exists():
+                text = box.read_text(encoding='utf-8')
+                box.unlink()
+                print('Goalcraft wakes you here, in this chat:\n')
+                print(text)
+                print(f'\nWhen you are done, start this wait again in the background (the Bash tool with run_in_background):'
+                      f' python "{pathlib.Path(__file__).resolve().as_posix()}" listen {funnel} {agent}')
+                return
+            time.sleep(3)
+    finally:
+        try:
+            if json.loads(mine.read_text(encoding='utf-8')).get('pid') == os.getpid():
+                mine.unlink()
+        except Exception:
+            pass
+
+
 def prepare(item):
     """How to wake an agent on this computer: a function that does it, or None when it can't be woken
     here (its conversation is on another computer, or a tool or app is missing: then logged, once)."""
+    if item['app'] == 'claude':
+        box = listener(item)
+        if box:
+            def hand():
+                hand_to_listener(box, note(item))
+                log(f'handed {who_of(item)} to its wait in the Claude app')
+            return hand, None, True
     if item['app'] == 'antigravity':
         cascade, model = antigravity_conversation(item)
         if not cascade:
@@ -2242,6 +2363,13 @@ def run_launch(key, l):
                                 ' run Goalcraft starts, so don\'t ask which browser.')
             if l['app'] in ('claude', 'antigravity'):
                 remember_launch({'launch': lid, 'agent': l['agent'], 'funnel_id': l['funnel_id'], 'app': l['app'], 'session': l.get('session')})
+            # An agent that waits in its own chat in the Claude app (listen) gets the note there, so the app
+            # shows the run as it goes; as on Antigravity, the agent itself tells Goalcraft how it went.
+            box = listener(l) if l['app'] == 'claude' and l['resumed'] else None
+            if box:
+                hand_to_listener(box, l['prompt'])
+                log(f'launched {who}: handed to its wait in the Claude app')
+                return
             if l['app'] == 'grok':
                 err = grok_send(l.get('bot_id'), l['prompt'])
                 log(f'launched {who}{" (went on in its conversation)" if l["resumed"] else ""}' if not err else f'launch {who} failed: {err}')
@@ -2701,6 +2829,8 @@ if __name__ == '__main__':
         print(f'sent {report_usage(key_or_exit(), show=True)} runs to Goalcraft')
     elif cmd == 'version':
         print(VERSION)
+    elif cmd == 'listen' and len(sys.argv) == 4:
+        listen(sys.argv[2], sys.argv[3])
     elif cmd == 'limit':
         key = key_or_exit()
         ASK_AGAIN = True
