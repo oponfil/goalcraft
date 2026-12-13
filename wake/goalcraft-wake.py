@@ -67,7 +67,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-13.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-13.3'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -665,10 +665,14 @@ CODEX_SESSIONS = HOME / '.codex' / 'sessions'
 ANTIGRAVITY = HOME / '.gemini' / 'antigravity' / 'conversations'  # Google Antigravity (Gemini): one database per conversation
 # Anthropic's API prices in $ per million tokens (input, output, cache read); cache writes cost 1.25x
 # input for 5 minutes and 2x for an hour. Longest matching prefix wins; other models get no cost.
+# Fable 5.2 and Mythos 5.2 ($8 / $40, cache reads $0.20) and Sonnet 5.5's cache reads ($0.10) until
+# 2026-12-13.3 fell to the prefix before them: Fable 5's prices, twice Fable 5.2's on a run like
+# 2026-12-13's ($33 for $17).
 PRICES = {
+    'claude-fable-5-2': (8, 40, 0.2), 'claude-mythos-5-2': (8, 40, 0.2),
     'claude-fable-5-1': (10, 50, 0.25), 'claude-fable-5': (10, 50, 1.0), 'claude-mythos': (10, 50, 1.0),
     'claude-opus-5-5': (4, 20, 0.2), 'claude-opus-5': (5, 25, 0.5), 'claude-opus-4': (5, 25, 0.5),
-    'claude-sonnet-5': (2, 10, 0.2), 'claude-sonnet-4': (3, 15, 0.3),
+    'claude-sonnet-5-5': (2, 10, 0.1), 'claude-sonnet-5': (2, 10, 0.2), 'claude-sonnet-4': (3, 15, 0.3),
     'claude-haiku-5': (0.1, 0.5, 0.01), 'claude-haiku-4': (1, 5, 0.1),
 }
 
