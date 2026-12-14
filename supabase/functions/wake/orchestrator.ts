@@ -534,14 +534,67 @@ export async function launchChat(admin: any, user: string, id: string, url: stri
 
 // The conversation a start opened is working (the script saw it move: Antigravity, a new step), whether or
 // not its agent has said so yet: a start not yet begun waits ten minutes from now (alive_at, see dispatch).
-export async function launchAlive(admin: any, user: string, id: string) {
-  await admin.from('role_launches').update({ alive_at: new Date().toISOString() }).eq('id', id).eq('user_id', user).is('ended_at', null)
+export async function launchAlive(admin: any, user: string, id: string, working = false) {
+  const { data } = await admin.from('role_launches').update({ alive_at: new Date().toISOString() }).eq('id', id).eq('user_id', user).is('ended_at', null)
+    .select('funnel_id, agent, started_at')
+  // A start in a Claude app chat whose agent works there without saying so (launchRan): the script's look
+  // at its chat is its heartbeat, so the run isn't ended as silent while it works.
+  const l = data?.[0]
+  if (working && l?.started_at) await admin.from('presence').update({ state: 'work' }).eq('funnel_id', l.funnel_id).eq('agent', l.agent).eq('state', 'work')
+}
+
+// A start handed to an agent's wait in its own chat in the Claude app (goalcraft-wake.py listen), which
+// the script saw it take up: the agent answered the note in that chat's log. Begun then, whether or not
+// its agent said so: a Claude agent that goes on in a long chat there often does the note's work but not
+// its set_agent_state (the job-search supervisor, 14.12.2026: 21 of 62 starts "not begun", each holding
+// the next one back 10 minutes, its runs missing from its card). What set_agent_state(work) does for a
+// new run: the last one ends, a new one in the card, the role at work. Not if its agent said so first.
+export async function launchRan(admin: any, user: string, id: string, began: string | null) {
+  const { data: l } = await admin.from('role_launches').select('*').eq('id', id).eq('user_id', user).maybeSingle()
+  if (!l || l.ended_at || l.started_at || !l.claimed_at) return
+  const now = Date.now(), t = began ? Date.parse(began) : NaN
+  const at = new Date(t >= Date.parse(l.claimed_at) && t <= now ? t : now).toISOString()
+  const { data: said } = await admin.from('agent_runs').select('id').eq('funnel_id', l.funnel_id).eq('agent', l.agent).gte('started_at', l.claimed_at).limit(1)
+  if (said?.length) return  // its agent began it itself: dispatch links that run
+  const { data: p } = await admin.from('presence').select('zone, state').eq('funnel_id', l.funnel_id).eq('agent', l.agent).maybeSingle()
+  const { data: mine } = await admin.from('role_launches').update({ started_at: at, alive_at: new Date(now).toISOString() })
+    .eq('id', id).is('started_at', null).is('ended_at', null).select('id')
+  if (!mine?.length) return
+  await admin.from('agent_runs').update({ ended_at: at }).eq('funnel_id', l.funnel_id).eq('agent', l.agent).is('ended_at', null)
+  const { data: run } = await admin.from('agent_runs').insert({ funnel_id: l.funnel_id, agent: l.agent, user_id: user, zone: p?.zone ?? null,
+    started_at: at, app: l.app, model: l.model, launch_id: l.id, chat_url: l.chat_url ?? null }).select('id').single()
+  if (run) await admin.from('role_launches').update({ run_id: run.id }).eq('id', id)
+  if (p && p.state !== 'ask') await admin.from('presence').update({ state: 'work', next_run_at: null, pause_reason: null, ...(PROVIDER[l.app] && { provider: PROVIDER[l.app] }) })
+    .eq('funnel_id', l.funnel_id).eq('agent', l.agent)
+}
+
+// Such a start's end, as the script saw it: the agent started its wait again (the note's last step) or its
+// chat went quiet. Done, with what it said last as its run's summary, unless the agent ended it itself;
+// the role sleeps until its next time, as set_agent_state(sleep) would put it.
+async function ranDone(admin: any, user: string, l: Row, note: string | null, said: string | null) {
+  const now = new Date().toISOString()
+  const { data: ended } = await admin.from('role_launches').update({ ended_at: now, outcome: 'done', ...(note && { note: note.slice(0, 300) }) })
+    .eq('id', l.id).is('ended_at', null).select('id')
+  if (!ended?.length) return
+  if (l.run_id) await admin.from('agent_runs').update({ ended_at: now, ...(said && { summary: said.slice(0, 300) }) }).eq('id', l.run_id).is('ended_at', null)
+  const { data: role } = await admin.from('role_launch').select('schedule, schedule_on, time_zone').eq('funnel_id', l.funnel_id).eq('agent', l.agent).maybeSingle()
+  let next: string | null = null
+  if (role?.schedule && role.schedule_on) {
+    const pace = await paceOf(admin, user)
+    const { data } = await admin.from('role_launches').select('due_at').eq('funnel_id', l.funnel_id).eq('agent', l.agent).eq('reason', 'schedule').order('due_at', { ascending: false }).limit(1)
+    const t = pacedNext(role.schedule, role.time_zone, pace, Date.now(), data?.[0] ? Date.parse(data[0].due_at) : null)
+    next = t == null ? cronNext(role.schedule, role.time_zone)?.toISOString() ?? null : new Date(t).toISOString()
+  }
+  await admin.from('presence').update(next ? { state: 'sleep', next_run_at: next, pause_reason: null } : { state: 'pause', next_run_at: null, pause_reason: 'нет расписания, время следующего запуска не названо' })
+    .eq('funnel_id', l.funnel_id).eq('agent', l.agent).eq('state', 'work')
 }
 
 // The app the script started has finished: a start the agent never began failed (the next executor gets
 // the role); one it began ends when the agent says so (or goes silent).
-export async function launchDone(admin: any, user: string, id: string, ok: boolean, note: string | null, said: string | null = null) {
+export async function launchDone(admin: any, user: string, id: string, ok: boolean, note: string | null, said: string | null = null, ran = false) {
   const { data: l } = await admin.from('role_launches').select('*').eq('id', id).eq('user_id', user).maybeSingle()
+  // One in a Claude app chat the script saw begin and end (launchRan): it ends here.
+  if (ran && l && l.started_at && !l.ended_at) return ranDone(admin, user, l, note, said)
   // What the agent said last, as its app printed it: its run's summary, unless the agent gave one itself.
   if (l?.run_id && said) await admin.from('agent_runs').update({ summary: said.slice(0, 300) }).eq('id', l.run_id).is('summary', null)
   if (!l || l.ended_at) return

@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=904671c0';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=904671c0';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=904671c0';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=904671c0';
-import { runsIn, runStart } from './runs.js?v=904671c0';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=42d69163';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=42d69163';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=42d69163';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=42d69163';
+import { runsIn, runStart } from './runs.js?v=42d69163';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -127,7 +127,7 @@ const AG_CLAUDE = /claude|gpt/i;
 // Checked again with every wake script release (tools/stamp.py warns when the script is newer): the date.
 // The quotas Goalcraft starts roles on (each with its switch in Limits).
 const STARTABLE = new Set(['claude', 'codex', 'antigravity:gemini', 'antigravity:claude-gpt', 'grok']);
-const PLAN_PRICES_CHECKED = '2026-12-13';
+const PLAN_PRICES_CHECKED = '2026-12-15';
 const PLAN_PRICES = {
   claude: { Pro: 20, Max: 100, Ultra: 200, 'Max 5×': ['Max', 100], 'Max 20×': ['Ultra', 200] },
   codex: { Plus: 20, Pro: ['Pro', 100, true] },

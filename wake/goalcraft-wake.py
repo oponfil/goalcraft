@@ -67,7 +67,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-13.3'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-15.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -428,7 +428,7 @@ def listen(funnel, agent):
             if box.exists():
                 text = box.read_text(encoding='utf-8')
                 box.unlink()
-                print('Goalcraft wakes you here, in this chat:\n')
+                print('Goalcraft wakes you here, in this chat, for a run (this is what you started the wait for). Do its steps in order, set_agent_state(work) first:\n')
                 print(text)
                 print(f'\nWhen you are done, start this wait again in the background (the Bash tool with run_in_background):'
                       f' python "{pathlib.Path(__file__).resolve().as_posix()}" listen {funnel} {agent}')
@@ -2341,6 +2341,99 @@ def antigravity_watch(key, lid, cascade):
     threading.Thread(target=go, daemon=True).start()
 
 
+APP_WATCH_EVERY = 20         # seconds between looks at the chat a start was handed to in the Claude app
+APP_TAKE_FOR = 11 * 60       # its agent didn't answer the note this long: Goalcraft ends the start as not begun
+APP_QUIET = 10 * 60          # its chat still this long after its agent began: the run is over
+APP_WATCH_FOR = 6 * 3600     # how long after the start at most
+
+
+def listen_pid(box):
+    """The pid of the wait whose note file this is, if one waits."""
+    try:
+        return json.loads(box.with_suffix('.json').read_text(encoding='utf-8')).get('pid')
+    except Exception:
+        return None
+
+
+def app_chat_watch(key, lid, session, box, waiting, who):
+    """Tell Goalcraft how a start handed to an agent's wait in its chat in the Claude app goes, by that chat's
+    log (~/.claude/projects/*/<session>.jsonl), not by what its agent says: begun when the agent answers the
+    note there (launch_ran), at work while the log moves (launch_alive), done when it has started its wait
+    again (the note's last step) and the chat is still, or when the chat has been still 10 minutes. What it
+    says before the note comes in (a task notification in the log) is not the run: the chat may be busy. A Claude
+    agent that goes on in a long chat there did the note's work but often not its set_agent_state(work): the
+    job-search supervisor, 14.12.2026, 21 of 62 starts ended as not begun, each holding the next one back 10
+    minutes, and its runs missing from its card. One its agent never answers is left to Goalcraft (not begun)."""
+    files = glob.glob(str(PROJECTS / '*' / f'{session}.jsonl'))
+    if not files:
+        log(f'launch {who}: its chat log {session}.jsonl is not here: Goalcraft hears of the run from its agent only')
+        return
+    f = files[0]
+
+    def post(body, what):
+        try:
+            launch_post(key, body)
+        except Exception as e:
+            log(f'launch {who}: could not say {what}: {e}')
+
+    def go():
+        handed = time.time()
+        try:
+            pos = os.path.getsize(f)
+        except OSError:
+            return
+        began = said = None
+        noticed = False
+        moved = alive = handed
+        while time.time() - handed < APP_WATCH_FOR:
+            time.sleep(APP_WATCH_EVERY)
+            try:
+                with open(f, 'rb') as fh:
+                    fh.seek(pos)
+                    data = fh.read()
+            except OSError:
+                continue
+            cut = data.rfind(b'\n') + 1
+            pos += cut
+            now = time.time()
+            for line in data[:cut].decode('utf-8', 'ignore').splitlines():
+                moved = now
+                try:
+                    d = json.loads(line)
+                except Exception:
+                    continue
+                t = when(d.get('timestamp') or '')
+                # The note comes into the chat as the wait's end (a task notification); what the agent says
+                # after it is this run (before it, the chat may be busy with something else).
+                if d.get('type') == 'user' and t is not None and t >= handed - 5 and '<task-notification>' in line:
+                    noticed = True
+                if d.get('type') != 'assistant' or not isinstance(d.get('message'), dict) or not noticed:
+                    continue
+                if began is None and t is not None and t >= handed - 5:
+                    began = t
+                    post({'launch_ran': lid, 'began': iso(t)}, 'its agent took it up')
+                    log(f'launch {who}: its agent took it up in its chat')
+                content = d['message'].get('content')
+                text = ' '.join(c.get('text', '') for c in content if isinstance(c, dict) and c.get('type') == 'text') if isinstance(content, list) else ''
+                if text.strip():
+                    said = ' '.join(text.split())[:300]
+            if began is None:
+                if now - handed > APP_TAKE_FOR:
+                    log(f'launch {who}: its agent did not answer the note in its chat')
+                    return
+                continue
+            if moved == now and now - alive >= 60:
+                alive = now
+                post({'launch_alive': lid, 'working': True}, 'its chat works')
+            again = listen_pid(box)
+            if (again and again != waiting and now - moved >= 30) or now - moved >= APP_QUIET:
+                post({'launch_done': lid, 'ok': True, 'ran': True, **({'said': said} if said else {})}, 'it done')
+                log(f'launch {who}: done in its chat in {(moved - began) / 60:.0f} min'
+                    + ('' if again and again != waiting else ' (its chat went still; it did not start its wait again)'))
+                return
+    threading.Thread(target=go, daemon=True).start()
+
+
 def run_launch(key, l):
     """Start one role's run (in its own thread: a run takes as long as the agent works)."""
     lid, who = l['launch'], f'{l["agent"]} in {l["funnel_id"]} on {l["app"]}' + (f' ({l["model"]})' if l.get('model') else '')
@@ -2388,8 +2481,10 @@ def run_launch(key, l):
             # shows the run as it goes; as on Antigravity, the agent itself tells Goalcraft how it went.
             box = listener(l) if l['app'] == 'claude' and l['resumed'] else None
             if box:
+                waiting = listen_pid(box)
                 hand_to_listener(box, l['prompt'])
                 log(f'launched {who}: handed to its wait in the Claude app')
+                app_chat_watch(key, lid, l['session'], box, waiting, who)
                 return
             if l['app'] == 'grok':
                 err = grok_send(l.get('bot_id'), l['prompt'])
