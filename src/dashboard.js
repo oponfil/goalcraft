@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=42d69163';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=42d69163';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=42d69163';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=42d69163';
-import { runsIn, runStart } from './runs.js?v=42d69163';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=a9daca8a';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=a9daca8a';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=a9daca8a';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=a9daca8a';
+import { runsIn, runStart } from './runs.js?v=a9daca8a';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -127,6 +127,9 @@ const AG_CLAUDE = /claude|gpt/i;
 // Checked again with every wake script release (tools/stamp.py warns when the script is newer): the date.
 // The quotas Goalcraft starts roles on (each with its switch in Limits).
 const STARTABLE = new Set(['claude', 'codex', 'antigravity:gemini', 'antigravity:claude-gpt', 'grok']);
+// How far a quota is to be used, where the person set nothing (as the orchestrator's GOAL): plan, what
+// roles choosing evenly spread their runs up to; stop, at which no new run starts on it.
+const GOAL = { plan: 90, stop: 95 };
 const PLAN_PRICES_CHECKED = '2026-12-15';
 const PLAN_PRICES = {
   claude: { Pro: 20, Max: 100, Ultra: 200, 'Max 5×': ['Max', 100], 'Max 20×': ['Ultra', 200] },
@@ -585,6 +588,8 @@ export function mountDashboard(funnels, opts = {}) {
     if (!list.length) return null;
     // The quotas the person turned off (their switches here): no role runs on them.
     const offQuotas = opts.quotasOff?.() ?? new Set();
+    // How far each is to be used (set by its line here): the plan and the stop.
+    const goalOf = key => opts.quotaGoals?.().get(key) ?? GOAL;
     const order = Object.keys(LIMIT_NAMES);
     // Every line says how much is used and when it resets next. A limit whose reset time has passed is
     // at 0% until a new reading, and resets next a week (Kimi's a month) after that, or later still.
@@ -611,11 +616,11 @@ export function mountDashboard(funnels, opts = {}) {
     // Where each limit will be at its next reset if the agents go on as they do, played forward run by run
     // as the orchestrator gives them out. A role's runs until then: on its schedule, and the others it had
     // (answers to messages) at last week's pace; none while it is paused. Each goes to an executor by the
-    // role's mode: in order the first whose quota is under the role's limit (95%), evenly the one whose
-    // quota would go unused soonest past the room kept there for the roles bound to it; and adds what a run of this role took of that quota (its average over
+    // role's mode: in order the first whose quota is under its stop, evenly the one whose quota would go
+    // unused soonest before its plan, past the room kept there for the roles bound to it; and adds what a run of this role took of that quota (its average over
     // the last week there; on an app it hasn't run on yet, an average run there of the roles that have).
-    // 75-95% at the reset is about right; over 95% it runs short (when it runs out, on hover); under 75%
-    // some is left unused, so the agents could run more often.
+    // Within 15% under its plan at the reset is about right (75-90%); past the plan, amber; at its stop it
+    // runs short (when it runs out, on hover); lower, some is left unused, so the agents could run more often.
     const now = Date.now(), WEEK = 7 * 864e5, HOUR = 3600e3, roles = new Map();
     for (const r of spent) {
       if (r.at < now - WEEK) continue;
@@ -752,8 +757,10 @@ export function mountDashboard(funnels, opts = {}) {
       }
       // An executor on a quota turned off (Limits) is passed over as one at its limit is: a quota already at
       // it, off or on, changes nothing; a role with every one off or at its limit loses the run.
-      const limit = Number(l.quota_limit ?? 95), q = ex => sim.get(quotaKey(ex));
-      const ok = exs.filter(ex => !offQuotas.has(quotaKey(ex)) && (q(ex)?.used ?? 0) < limit);
+      const q = ex => sim.get(quotaKey(ex)), own = Number(l.quota_limit ?? 95);  // the role's own limit, where under 95
+      const stop = ex => { const g = goalOf(quotaKey(ex)).stop; return own < 95 ? Math.min(g, own) : g; };
+      const left = (ex, to) => Math.min(to, stop(ex)) - (q(ex)?.used ?? 0);
+      const ok = exs.filter(ex => !offQuotas.has(quotaKey(ex)) && left(ex, 100) > 0);
       // Every quota of the role at its limit: the start waits (a run on the schedule doesn't happen; an
       // answer, until a quota resets). Counted until the first of those quotas resets (the next weeks are
       // theirs), with what it would cost: the role's run in $ last week.
@@ -767,11 +774,12 @@ export function mountDashboard(funnels, opts = {}) {
       let ex = ok[0];
       if (l.mode === 'even') {
         const horizon = (runs[i].next ?? t + 24 * HOUR) - t;
-        // Its rest on a quota: past the room kept there for the roles bound to it; only with none left
-        // anywhere does it take of that room.
-        const free = e => limit - (q(e)?.used ?? 0) - kept(quotaKey(e), t), roomy = ok.filter(e => free(e) > 0);
-        const score = e => { const s = q(e), rest = roomy.length ? free(e) : 100 - (s?.used ?? 0); return !s || s.reset - t <= horizon ? rest : rest * horizon / (s.reset - t); };
-        ex = (roomy.length ? roomy : ok).reduce((best, e) => score(e) > score(best) + 1e-9 ? e : best);
+        // Its rest on a quota: up to the plan past the room kept there for the roles bound to it; with none
+        // left anywhere, up to the plan; with every one at its plan, up to the stop (as the orchestrator's choose).
+        const planOf = e => Math.min(goalOf(quotaKey(e)).plan, stop(e));
+        const restOf = [e => left(e, planOf(e) - kept(quotaKey(e), t)), e => left(e, planOf(e)), e => left(e, 100)].find(r => ok.some(e => r(e) > 0));
+        const score = e => { const s = q(e), rest = restOf(e); return !s || s.reset - t <= horizon ? rest : rest * horizon / (s.reset - t); };
+        ex = ok.filter(e => restOf(e) > 0).reduce((best, e) => score(e) > score(best) + 1e-9 ? e : best);
       }
       if (sim.get(quotaKey(ex))?.at == null) planRun(k, name, [[quotaKey(ex), 1]], runUsdOn(k, quotaKey(ex)));
       add(quotaKey(ex), perRun(k, quotaKey(ex)), t, k, name);
@@ -781,12 +789,12 @@ export function mountDashboard(funnels, opts = {}) {
     };
     // Where a quota ends at its reset, at a pace.
     const at = (sim, l) => { const q = sim.get(l.key); return q ? q.at ?? q.used : null; };
-    // The fastest pace at which every quota stays at most at 95% (null: none, even at ×1/16).
+    // The fastest pace at which every quota stays under its stop (null: none, even at ×1/16).
     // And, when none does, the quotas that go over even at the slowest (with what is used of them now).
     const fits = () => {
       let best = null, short = [];
       for (const p of PACES) {
-        const { sim } = simulate(p), over = list.filter(l => at(sim, l) >= 95);
+        const { sim } = simulate(p), over = list.filter(l => at(sim, l) >= goalOf(l.key).stop);
         if (!over.length) best = p;
         if (p === PACES[0]) short = over;
       }
@@ -798,12 +806,14 @@ export function mountDashboard(funnels, opts = {}) {
       const q = sim.get(l.key);
       if (!q) return null;
       const at = q.at ?? q.used, to = nextReset(l).getTime();
-      // At 95% (the roles' limit) it is used up before its reset: the runs after go to another or are lost.
-      return { at, to, level: at >= 95 ? 'over' : at < 75 ? 'under' : 'ok', out: q.out };
+      // At its stop it is used up before its reset: the runs after go to another or are lost.
+      const { plan, stop } = goalOf(l.key);
+      return { at, to, plan, stop, level: at >= stop ? 'over' : at > plan ? 'past' : at < plan - 15 ? 'under' : 'ok', out: q.out };
     };
-    const fcTip = f => !f ? '' : f.level === 'over' ? (f.out ? t('spend.fcOver', `${Math.round(f.at)}%`, resetFmt.format(new Date(f.out))) : t('spend.fcTight', `${Math.round(f.at)}%`))
+    const fcTip = f => !f ? '' : f.level === 'over' ? (f.out ? t('spend.fcOver', `${Math.round(f.at)}%`, resetFmt.format(new Date(f.out))) : t('spend.fcTight', `${Math.round(f.at)}%`, f.stop))
+      : f.level === 'past' ? t('spend.fcPast', `${Math.round(f.at)}%`, f.plan)
       : t(f.level === 'ok' ? 'spend.fcOk' : 'spend.fcUnder', `${Math.round(f.at)}%`);
-    const FC_COLOR = { ok: '#9FE870', over: '#FF5A4E', under: '#6FB7FF' };
+    const FC_COLOR = { ok: '#9FE870', past: '#F2A33C', over: '#FF5A4E', under: '#6FB7FF' };
     // The forecast on the bar: from what is used to where it will be, lighter, in the bar's color at that
     // level (green, amber from 70%, red from 90%), as the bar will be then.
     const fcBar = (l, f) => !f ? '' : `<i class="fc" style="left:${used(l)}%;width:${Math.max(0, Math.min(100, f.at) - used(l))}%;background:${color(Math.min(100, f.at))}"></i>`;
@@ -812,6 +822,7 @@ export function mountDashboard(funnels, opts = {}) {
       over: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 1.5l7 13H1z"/><path fill="#1B1714" d="M7.1 6h1.8v4.2H7.1zM7.1 11.3h1.8v1.6H7.1z"/></svg>',
       under: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" d="M8 13.5V3M3.5 7.5L8 3l4.5 4.5"/></svg>',
     };
+    FC_ICONS.past = FC_ICONS.over;
     const fcIcon = (f, tip) => f ? `<span class="fc-icon" style="color:${FC_COLOR[f.level]}" data-tip="${esc(tip)}">${FC_ICONS[f.level]}</span>` : '<span></span>';
     // Antigravity's two lines: "Antigravity" before the quota's name, dropped on a narrow screen (its logo says it).
     const nameHtml = name => { const m = /^(Antigravity )(.+)$/.exec(name); return m ? `<span class="ag-pre">${m[1]}</span>${esc(m[2])}` : esc(name); };
@@ -837,6 +848,20 @@ export function mountDashboard(funnels, opts = {}) {
     // start Kimi). An off line is dimmed.
     const switchHtml = l => !STARTABLE.has(l.key) ? '<span></span>'
       : `<label class="q-on" data-tip="${esc(t(offQuotas.has(l.key) ? 'spend.quotaOff' : 'spend.quotaOn', LIMIT_NAMES[l.key] ?? l.key))}"><input type="checkbox" class="switch q-switch" data-q="${esc(l.key)}"${offQuotas.has(l.key) ? '' : ' checked'}></label>`;
+    // How far it is to be used: two marks on its bar, the plan and the stop, and before the switch a button
+    // that opens the two under its line (kept open over a redraw: spendState.goalOpen).
+    const GEAR = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M1.5 4.5h6M11.5 4.5h3M1.5 11.5h3M8.5 11.5h6"/><path fill="currentColor" d="M7.5 2h4v5h-4zM4.5 9h4v5h-4z"/></svg>';
+    const goalMarks = l => { if (!STARTABLE.has(l.key)) return ''; const g = goalOf(l.key); return `<i class="goal" style="left:${g.plan}%"></i><i class="goal stop" style="left:${g.stop}%"></i>`; };
+    const goalHtml = l => {
+      if (!STARTABLE.has(l.key)) return '<span></span>';
+      const g = goalOf(l.key), open = spendState.goalOpen === l.key;
+      return `<button type="button" class="q-goal${open ? ' on' : ''}" data-q="${esc(l.key)}" aria-expanded="${open}" aria-label="${esc(t('spend.goalTip', g.plan, g.stop))}" data-tip="${esc(t('spend.goalTip', g.plan, g.stop))}">${GEAR}</button>`;
+    };
+    const goalBox = l => {
+      if (!STARTABLE.has(l.key) || spendState.goalOpen !== l.key) return '';
+      const g = goalOf(l.key), field = (k, tip) => `<label data-tip="${esc(t(tip))}">${esc(t(k === 'plan' ? 'spend.goalPlan' : 'spend.goalStop'))} <input type="number" inputmode="numeric" min="1" max="100" step="5" value="${g[k]}" data-k="${k}"> %</label>`;
+      return `<div class="goal-box" data-q="${esc(l.key)}" data-plan="${g.plan}" data-stop="${g.stop}">${field('plan', 'spend.goalPlanTip')}${field('stop', 'spend.goalStopTip')}</div>`;
+    };
     // On hover of its name, the quota until its reset: when that is and where it will be then. On its bar
     // also the runs to come until then, by role: each one's runs, their $ and what they take of it, the
     // dearest first (on one quota, the most $ is the most of it).
@@ -853,12 +878,12 @@ export function mountDashboard(funnels, opts = {}) {
       return quotaHead(l, name, f) + table;
     };
     const row = (logo, name, l, bar, f, tip) => `<li${offQuotas.has(l.key) ? ' class="off"' : ''}><span class="who" data-tip-html="${esc(quotaHead(l, name, f))}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
-        ${bar}<b${usedTip(l) ? ` class="usd" data-tip="${esc(usedTip(l))}"` : ''}>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span>${switchHtml(l)}</li>`;
+        ${bar}<b${usedTip(l) ? ` class="usd" data-tip="${esc(usedTip(l))}"` : ''}>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span>${goalHtml(l)}${switchHtml(l)}${goalBox(l)}</li>`;
     const sorted = list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
     // Antigravity's two quotas (Gemini; Claude and GPT) are a line each, as two plans.
     const rows = sorted.map(l => {
       const f = forecast(l), name = LIMIT_NAMES[l.key] ?? l.key;
-      return row(LIMIT_LOGOS[l.key] ?? '', name, l, `<span class="bar" data-tip-html="${esc(quotaTip(l, name, f))}"><i style="width:${used(l)}%;background:${color(used(l))}"></i>${fcBar(l, f)}</span>`, f, fcTip(f));
+      return row(LIMIT_LOGOS[l.key] ?? '', name, l, `<span class="bar" data-tip-html="${esc(quotaTip(l, name, f))}"><i style="width:${used(l)}%;background:${color(used(l))}"></i>${fcBar(l, f)}${goalMarks(l)}</span>`, f, fcTip(f));
     }).join('');
     // The starts that won't happen before the resets, every quota of their roles at its limit: how many and
     // what they would cost, by role on hover.
@@ -912,6 +937,27 @@ export function mountDashboard(funnels, opts = {}) {
         try { await opts.onQuotaOff?.(el.dataset.q, !el.checked); redraw(); }
         catch { el.checked = !el.checked; el.disabled = false; }
       });
+    });
+    // The plan and the stop: its button opens them under the line or folds them; a number typed is set at
+    // once. The plan is never over the stop: the other one goes along with the one just set.
+    root.querySelectorAll('.q-goal').forEach(el => el.addEventListener('click', e => {
+      e.stopPropagation();
+      spendState.goalOpen = spendState.goalOpen === el.dataset.q ? null : el.dataset.q;
+      redraw();
+    }));
+    root.querySelectorAll('.goal-box').forEach(box => {
+      box.addEventListener('click', e => e.stopPropagation());
+      box.querySelectorAll('input').forEach(el => el.addEventListener('change', async () => {
+        const k = el.dataset.k, was = { plan: Number(box.dataset.plan), stop: Number(box.dataset.stop) }, n = Math.round(Number(el.value));
+        if (!el.value || !Number.isFinite(n)) { el.value = was[k]; return; }
+        const v = Math.min(100, Math.max(1, n)), goal = { ...was, [k]: v };
+        if (k === 'plan') goal.stop = Math.max(goal.stop, v); else goal.plan = Math.min(goal.plan, v);
+        if (goal.plan === was.plan && goal.stop === was.stop) { el.value = was[k]; return; }
+        const inputs = [...box.querySelectorAll('input')];
+        inputs.forEach(i => { i.disabled = true; });
+        try { await opts.onQuotaGoal?.(box.dataset.q, goal); redraw(); }
+        catch { inputs.forEach(i => { i.disabled = false; i.value = was[i.dataset.k]; }); }
+      }));
     });
   }
   // Its slider: moving it plays the forecast at that pace (the bars and the plan by role, the slider
@@ -1698,7 +1744,7 @@ export function mountDashboard(funnels, opts = {}) {
   };
   // How the executors take turns, under them: its name says the mode it is in (In order, or Evenly by
   // the quotas), and its hint what that is and what the switch turns it to.
-  const modeHtml = (even, limit) => `<label class="l-row l-mode" data-tip="${esc(t(even ? 'launch.evenTip' : 'launch.orderTip', limit))}"><input type="checkbox" class="switch l-even"${even ? ' checked' : ''}><span>${esc(t(even ? 'launch.even' : 'launch.inOrder'))}</span></label>`;
+  const modeHtml = even => `<label class="l-row l-mode" data-tip="${esc(t(even ? 'launch.evenTip' : 'launch.orderTip'))}"><input type="checkbox" class="switch l-even"${even ? ' checked' : ''}><span>${esc(t(even ? 'launch.even' : 'launch.inOrder'))}</span></label>`;
   // Launch's line says when the role runs: "Launch · 9:00, 18:00" on schedule, "Paused" with the
   // schedule off (the role waits on pause; Run now still starts it).
   // Spare's hint: what on and what off mean, each on its own line, the way it is now first.
@@ -1742,7 +1788,7 @@ export function mountDashboard(funnels, opts = {}) {
       <p class="pop-note l-free"${l.schedule && l.schedule_on ? ' hidden' : ''}>${esc(t('launch.noSchedule'))}</p>
       ${computer}
       <div class="ex-list">${shownExecutors(l, main).map(e => exRow(e, apps)).join('')}</div>
-      ${modeHtml(l.mode === 'even', Number(l.quota_limit ?? 95))}
+      ${modeHtml(l.mode === 'even')}
     </details><div class="pop-msg l-msg"></div></div>`;
   }
   function bindLaunch(a) {
@@ -1791,9 +1837,9 @@ export function mountDashboard(funnels, opts = {}) {
     box.addEventListener('change', e => { if (e.target.matches('input.switch')) switchTip(e.target); });
     // The mode's name and hint follow its switch.
     box.querySelector('.l-even').addEventListener('change', e => {
-      const row = e.target.closest('.l-mode'), limit = Number(l.quota_limit ?? 95);
+      const row = e.target.closest('.l-mode');
       row.querySelector('span').textContent = t(e.target.checked ? 'launch.even' : 'launch.inOrder');
-      row.dataset.tip = t(e.target.checked ? 'launch.evenTip' : 'launch.orderTip', limit);
+      row.dataset.tip = t(e.target.checked ? 'launch.evenTip' : 'launch.orderTip');
     });
     box.querySelector('.l-fallback')?.addEventListener('change', e => { e.target.closest('.l-spare').dataset.tip = spareTip(e.target.checked); });
     // Another main computer: its apps, keeping what was set for the ones shown.

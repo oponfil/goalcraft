@@ -1,8 +1,8 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=42d69163';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=42d69163';
-import { cronNext } from './cron.js?v=42d69163';
-import { runStart, runsIn } from './runs.js?v=42d69163';
+import { supabase } from './auth.js?v=a9daca8a';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=a9daca8a';
+import { cronNext } from './cron.js?v=a9daca8a';
+import { runStart, runsIn } from './runs.js?v=a9daca8a';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -213,6 +213,7 @@ let pace = { now: 1, changes: [] };
 // The plans' quotas the person turned off in Limits (the board's keys: "claude", "antigravity:gemini"…):
 // Goalcraft starts no role on them.
 let offQuotas = new Set();
+let goals = new Map();  // how far each quota is to be used, where set (see quotaGoals)
 // This week's runs and the plan's limit (see launchWeek); null until read.
 let week = null;
 
@@ -296,7 +297,7 @@ export async function loadFunnels() {
     const rateOf = new Map((rates.data ?? []).map(r => [keyOf(r), r]));
     limits = Object.fromEntries(keys.map(k => [k, limitRate(readings.data.filter(r => keyOf(r) === k), LIMIT_MIN[k.split(':')[0]], rateOf.get(k))]));
   }
-  const [funnels, reports, usage, keys, opened, started, paces, off, weekRuns] = await Promise.all([
+  const [funnels, reports, usage, keys, opened, started, paces, off, goalRows, weekRuns] = await Promise.all([
     supabase.from('funnels')
       .select(`id, title, position, folded, theme, source_url, guide_url, result, goal_total, goal_due, results, result_titles, output_flow_per_day,
         stages (key, position, label, count, active, fill_percent, flow_per_day),
@@ -327,6 +328,8 @@ export async function loadFunnels() {
     supabase.from('pace_changes').select('pace, at, agent, reason, funnel_id').order('at', { ascending: false }).limit(10),
     // The quotas turned off (see quotasOff).
     supabase.from('quota_off').select('quota'),
+    // How far each quota is to be used, where set (see quotaGoals).
+    supabase.from('quota_goals').select('quota, plan, stop'),
     // This week's runs and the plan's limit (see launchWeek).
     supabase.rpc('my_launch_week'),
   ]);
@@ -334,6 +337,7 @@ export async function loadFunnels() {
   openStarts = new Map();
   if (!started.error) weekStarts = countStarts(started.data);
   if (!off.error) offQuotas = new Set(off.data.map(r => r.quota));
+  if (!goalRows.error) goals = new Map(goalRows.data.map(r => [r.quota, { plan: r.plan, stop: r.stop }]));
   if (!weekRuns.error && weekRuns.data?.[0]) week = { used: weekRuns.data[0].used, cap: weekRuns.data[0].cap, resetsAt: Date.parse(weekRuns.data[0].resets_at) };
   if (!paces.error) pace = { now: paces.data.length ? Number(paces.data[0].pace) : 1, changes: paces.data.map(c => ({ ...c, pace: Number(c.pace), at: Date.parse(c.at) })) };
   for (const l of opened.data ?? []) openStarts.set(`${l.funnel_id}|${l.agent}`, [...(openStarts.get(`${l.funnel_id}|${l.agent}`) ?? []), l]);
@@ -404,6 +408,14 @@ export async function setQuotaOff(quota, isOff) {
     : await supabase.from('quota_off').delete().eq('quota', quota);
   if (error) throw error;
   offQuotas = new Set(offQuotas); if (isOff) offQuotas.add(quota); else offQuotas.delete(quota);
+}
+// How far a quota is to be used, set by its line in Limits: plan, what roles choosing evenly spread their
+// runs up to; stop, at which no new run starts on it. Only the quotas set by hand (the others: GOAL, dashboard.js).
+export const quotaGoals = () => goals;
+export async function setQuotaGoal(quota, goal) {
+  const { error } = await supabase.from('quota_goals').upsert({ quota, ...goal, at: new Date().toISOString() }, { onConflict: 'user_id,quota' });
+  if (error) throw error;
+  goals = new Map(goals).set(quota, goal);
 }
 // The person sets the pace on the board (Limits): a new row, the pace from now on.
 export async function setPace(p) {

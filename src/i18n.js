@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=42d69163';
-import vi from './lang/vi.js?v=42d69163';
-import ja from './lang/ja.js?v=42d69163';
-import pt from './lang/pt.js?v=42d69163';
-import tr from './lang/tr.js?v=42d69163';
-import ko from './lang/ko.js?v=42d69163';
+import es from './lang/es.js?v=a9daca8a';
+import vi from './lang/vi.js?v=a9daca8a';
+import ja from './lang/ja.js?v=a9daca8a';
+import pt from './lang/pt.js?v=a9daca8a';
+import tr from './lang/tr.js?v=a9daca8a';
+import ko from './lang/ko.js?v=a9daca8a';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -408,7 +408,8 @@ const STRINGS = {
   'launch.pace': L(p => `pace ${p}`, p => `темп ${p}`),
   'spend.lost': L((runs, usd) => `Until the resets ≈ ${runs} won't start (≈ ${usd}): every quota of their roles at its limit or off`, (runs, usd) => `До сбросов не состоится ≈ ${runs} (≈ ${usd}): у их ролей все квоты на пороге или выключены`),
   'spend.fcOk': L(p => `By the reset ≈ ${p}: enough`, p => `К сбросу ≈ ${p}: хватает`),
-  'spend.fcTight': L(p => `By the reset ≈ ${p}: at the roles' limit (95%), no more runs start on it`, p => `К сбросу ≈ ${p}: на пороге ролей (95%), новые запуски на ней не начнутся`),
+  'spend.fcTight': L((p, stop) => `By the reset ≈ ${p}: at its hard stop (${stop}%), no more runs start on it`, (p, stop) => `К сбросу ≈ ${p}: на жёстком стопе (${stop}%), новые запуски на ней не начнутся`),
+  'spend.fcPast': L((p, plan) => `By the reset ≈ ${p}: past its plan (${plan}%)`, (p, plan) => `К сбросу ≈ ${p}: выше плана (${plan}%)`),
   'spend.fcOver': L((p, at) => `By the reset ≈ ${p}: runs out about ${at}`, (p, at) => `К сбросу ≈ ${p}: кончится примерно ${at}`),
   'spend.fcUnder': L(p => `By the reset ≈ ${p}: some left unused, the agents can run more often`, p => `К сбросу ≈ ${p}: останется запас, агентов можно запускать чаще`),
   'spend.usedUsd': L((usd, all) => `Used ${usd} of ${all} (100%)`, (usd, all) => `Потрачено ${usd} из ${all} (100%)`),
@@ -416,6 +417,11 @@ const STRINGS = {
   'spend.planFrom': L((name, usd) => `Plan ${name}, from ${usd} a month`, (name, usd) => `Тариф ${name}, от ${usd} в месяц`),
   'spend.planName': L(name => `Plan ${name}`, name => `Тариф ${name}`),
   'spend.quotaOn': L(q => `On: Goalcraft may start agents on ${q}. Click to turn it off`, q => `Включено: Goalcraft может запускать агентов на ${q}. Нажмите, чтобы выключить`),
+  'spend.goalPlan': L('Plan', 'План'),
+  'spend.goalStop': L('Hard stop', 'Жёсткий стоп'),
+  'spend.goalTip': L((plan, stop) => `Plan ${plan}%, hard stop ${stop}%. Click to change`, (plan, stop) => `План ${plan}%, жёсткий стоп ${stop}%. Нажмите, чтобы изменить`),
+  'spend.goalPlanTip': L('Roles that run evenly by the quotas spread their runs up to it, and go past it only when their other quotas have no room.', 'Роли в режиме «Равномерно по квотам» распределяют запуски до него, а выше идут, только если на других их квотах нет места.'),
+  'spend.goalStopTip': L('From it on, no new run starts on this quota, in any mode.', 'С него новые запуски на этой квоте не начинаются, в любом режиме.'),
   'spend.quotaOff': L(q => `Off: Goalcraft starts no agents on ${q}. Click to turn it on`, q => `Выключено: Goalcraft не запускает агентов на ${q}. Нажмите, чтобы включить`),
   'spend.usedUsdNone': L('In $: not known yet, no runs on this quota here since it reset', 'В долларах пока неизвестно: с последнего сброса здесь не было запусков на этой квоте'),
   'spend.limitCost': L((c, d) => `Goalcraft's agents since ${d}: ${c} at API prices`, (c, d) => `Агенты Goalcraft с ${d}: ${c} по ценам API`, (c, d) => `Goalcraft 智能体自 ${d} 起：按 API 价格 ${c}`, (c, d) => `เอเจนต์ Goalcraft ตั้งแต่ ${d}: ${c} ตามราคา API`),
@@ -507,8 +513,8 @@ const STRINGS = {
   'launch.noSchedule': L('No schedule: the agent says when it runs next; if it names no time, the role is on pause.', 'Без расписания агент сам говорит, когда проснуться; не назвал время — роль на паузе.'),
   'launch.even': L('Evenly by the plans\' quotas', 'Равномерно по квотам'),
   'launch.inOrder': L('In order', 'По порядку'),
-  'launch.evenTip': L((n) => `Now: evenly by the quotas. Each run goes to the executor whose plan's quota would go unused soonest, leaving room for the roles that can run only there.\nOff: in order, the first in the list whose plan has used under ${n}% of its quota.`, (n) => `Сейчас: равномерно по квотам. Каждый запуск берёт исполнитель, чья квота быстрее всего пропадёт неиспользованной, оставляя место ролям, которым больше некуда.\nВыключить: по порядку, первый в списке, у кого израсходовано меньше ${n}% квоты.`),
-  'launch.orderTip': L((n) => `Now: in order. Each run goes to the first in the list whose plan has used under ${n}% of its quota.\nOn: evenly by the quotas, to the executor whose quota would go unused soonest.`, (n) => `Сейчас: по порядку. Запуск берёт первый в списке, у кого израсходовано меньше ${n}% квоты.\nВключить: равномерно по квотам, к тому, чья квота быстрее всего пропадёт неиспользованной.`),
+  'launch.evenTip': L(`Now: evenly by the quotas. Each run goes to the executor whose plan's quota would go unused soonest (up to its plan, set in Limits), leaving room for the roles that can run only there.\nOff: in order, the first in the list whose quota is under its hard stop.`, `Сейчас: равномерно по квотам. Каждый запуск берёт исполнитель, чья квота быстрее всего пропадёт неиспользованной (до её плана, он задаётся в «Лимитах»), оставляя место ролям, которым больше некуда.\nВыключить: по порядку, первый в списке, чья квота ниже жёсткого стопа.`),
+  'launch.orderTip': L(`Now: in order. Each run goes to the first in the list whose quota is under its hard stop (set in Limits).\nOn: evenly by the quotas, to the executor whose quota would go unused soonest.`, `Сейчас: по порядку. Запуск берёт первый в списке, чья квота ниже жёсткого стопа (он задаётся в «Лимитах»).\nВключить: равномерно по квотам, к тому, чья квота быстрее всего пропадёт неиспользованной.`),
   'launch.computer': L('Computer', 'Компьютер'),
   'launch.computerTip': L('The computer the role starts on.', 'Компьютер, на котором запускается роль.'),
   'launch.spare': L('Spare', 'Резерв'),

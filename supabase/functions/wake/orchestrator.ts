@@ -58,38 +58,50 @@ function quotas(readings: Row[]) {
   return out
 }
 
-// Who works the role's next start: of its enabled executors that a computer on now can run and whose plan
-// is under the role's limit, the first (mode priority), or the one whose quota would go unused soonest
-// before the role's next start (mode even): all its rest if its quota resets before then, else the rest
-// times the share of the time to its reset that passes until then. Ties go by order.
-// Evenly, a quota's rest is what is left of it past what the roles bound to it (reserved) will want of
-// it until its reset: a role that can go elsewhere leaves that room to those that can't. Only when every
-// one of its quotas is down to that does it take of the room kept (rather than not run).
+// How far a quota is to be used, where the person set nothing by its line in Limits (quota_goals): plan,
+// what roles choosing evenly spread their runs up to; stop, at which no new run starts on it.
+export const GOAL = { plan: 90, stop: 95 }
+
+// Who works the role's next start: of its enabled executors that a computer on now can run and whose
+// quota is under its stop (and the role's own limit, where one under 95 was set for it), the first (mode
+// priority), or the one whose quota would go unused soonest before the role's next start (mode even):
+// all its rest if its quota resets before then, else the rest times the share of the time to its reset
+// that passes until then. Ties go by order.
+// Evenly, a quota's rest is what is left of the week up to its plan, past what the roles bound to it
+// (reserved) will want of it until its reset: a role that can go elsewhere leaves that room to those that
+// can't. Only when every one of its quotas is down to that does it take of the room kept, and only when
+// every one is at its plan does it go past a plan, up to the stop (rather than not run). The 5-hour
+// window counts against the stop alone.
 export function choose(role: Row, executors: Row[], keys: Row[], q: Map<string, Row>, now: number, horizonMs: number, skip = new Set<string>(),
-  reserved: (quota: string) => number = () => 0) {
+  reserved: (quota: string) => number = () => 0, goals = new Map<string, { plan: number, stop: number }>()) {
   const used = (ex: Row) => {
     const r = q.get(quotaOf(ex.app, ex.model).join('|'))
-    if (!r) return { week: 0, resets: null as number | null }
+    if (!r) return { week: 0, session: 0, resets: null as number | null }
     const resets = r.week_resets_at ? Date.parse(r.week_resets_at) : null
     const week = resets != null && resets <= now ? 0 : Number(r.week_percent ?? 0)
     const sResets = r.session_resets_at ? Date.parse(r.session_resets_at) : null
     const session = sResets != null && sResets <= now ? 0 : Number(r.session_percent ?? 0)
-    return { week: Math.max(week, session), resets }
+    return { week, session, resets }
   }
-  const ok = executors.filter(ex => ex.enabled && !skip.has(ex.id) && keys.some(k => canRun(k, ex, now))
-    && used(ex).week < Number(role.quota_limit ?? 95))
+  const goal = (ex: Row) => {
+    const g = goals.get(quotaKey(ex)) ?? GOAL, own = Number(role.quota_limit ?? 95)
+    const stop = own < 95 ? Math.min(g.stop, own) : g.stop  // a role's 95 is the column's default: not its own
+    return { plan: Math.min(g.plan, stop), stop }
+  }
+  // What is left of a quota up to a percent of its week (and of its 5-hour window up to the stop).
+  const left = (ex: Row, to: number) => Math.min(to - used(ex).week, goal(ex).stop - used(ex).session)
+  const ok = executors.filter(ex => ex.enabled && !skip.has(ex.id) && keys.some(k => canRun(k, ex, now)) && left(ex, goal(ex).stop) > 0)
   if (!ok.length) return null
   if (role.mode === 'priority') return ok[0]
-  const limit = Number(role.quota_limit ?? 95)
-  const free = (ex: Row) => limit - used(ex).week - reserved(quotaKey(ex))
-  const roomy = ok.filter(ex => free(ex) > 0)
+  // Its rest: up to the plan past the room kept; with none there, up to the plan; with none, up to the stop.
+  const rests = [(ex: Row) => left(ex, goal(ex).plan - reserved(quotaKey(ex))), (ex: Row) => left(ex, goal(ex).plan), (ex: Row) => left(ex, goal(ex).stop)]
+  const restOf = rests.find(r => ok.some(ex => r(ex) > 0))!
   const score = (ex: Row) => {
-    const { week, resets } = used(ex)
-    const rest = roomy.length ? free(ex) : 100 - week
+    const { resets } = used(ex), rest = restOf(ex)
     if (resets == null || resets - now <= horizonMs) return rest
     return rest * horizonMs / (resets - now)
   }
-  return (roomy.length ? roomy : ok).reduce((best, ex) => score(ex) > score(best) + 1e-9 ? ex : best)
+  return ok.filter(ex => restOf(ex) > 0).reduce((best, ex) => score(ex) > score(best) + 1e-9 ? ex : best)
 }
 
 // What each quota is kept for: the roles bound to it (in order, the first of their executors; evenly,
@@ -228,7 +240,7 @@ async function chatPc(admin: any, funnelId: string, agent: string, url: string |
 // One pass for one person (see above). Returns the starts this computer (key) may take now.
 export async function dispatch(admin: any, user: string, key: Row) {
   const now = Date.now(), iso = (t: number) => new Date(t).toISOString()
-  const [roles, execs, open, keys, readings, presence, funnels, unread, answered, replied, pace, off, week] = await Promise.all([
+  const [roles, execs, open, keys, readings, presence, funnels, unread, answered, replied, pace, off, week, goalRows] = await Promise.all([
     admin.from('role_launch').select('*').eq('user_id', user),
     admin.from('role_executors').select('*').eq('user_id', user).order('position'),
     admin.from('role_launches').select('*').eq('user_id', user).is('ended_at', null),
@@ -248,6 +260,8 @@ export async function dispatch(admin: any, user: string, key: Row) {
     admin.from('quota_off').select('quota').eq('user_id', user),
     // This week's runs and the plan's limit (Free 100, Pro none; launch_week, 20261201020000_launch_limit.sql).
     admin.rpc('launch_week', { u: user }),
+    // How far each quota is to be used, where the person set it (Limits); none, GOAL.
+    admin.from('quota_goals').select('quota, plan, stop').eq('user_id', user),
   ])
   // The last week's runs on the quotas and each quota's % per $: the room kept for the roles bound to one.
   const usage: Row[] = []
@@ -271,6 +285,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
   if (!roles.data?.length) return []
   const q = quotas(readings.data ?? [])
   const offQuotas = new Set<string>((off.data ?? []).map((r: Row) => r.quota))
+  const goals = new Map<string, { plan: number, stop: number }>((goalRows.data ?? []).map((r: Row) => [r.quota, { plan: Number(r.plan), stop: Number(r.stop) }]))
   const keptFor = reserves(roles.data, execs.data ?? [], usage, ran, rates ?? [], q, offQuotas, now, pace)
   const pres = new Map((presence.data ?? []).map((p: Row) => [`${p.funnel_id}|${p.agent}`, p]))
   const fun = new Map((funnels.data ?? []).map((f: Row) => [f.id, f]))
@@ -453,7 +468,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
       if (off) await end(waiting, 'skipped', `its conversation is on ${chatApp(goOn!.chat_url)}, off for this role: its next run reads it`)
       const there = goOn?.chat_computer ?? null
       const allowed = there ? all.filter((k: Row) => k.computer === there) : role.computer_fallback ? all : all.filter((k: Row) => k.computer === home)
-      const ex = off ? null : choose(role, goOn ? mine.filter((e: Row) => e.app === chatApp(goOn.chat_url)) : mine, allowed, q, now, horizon - now, skip, keptFor(rk))
+      const ex = off ? null : choose(role, goOn ? mine.filter((e: Row) => e.app === chatApp(goOn.chat_url)) : mine, allowed, q, now, horizon - now, skip, keptFor(rk), goals)
       if (!ex && goOn && !off && starts.some((l: Row) => !l.claimed_at && l.id !== waiting.id)) {
         // One in a conversation that can't be reached now (its computer or app is off, say Antigravity
         // closed) doesn't hold up the starts behind it: the role's next run reads what it was for.

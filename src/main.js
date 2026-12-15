@@ -1,10 +1,10 @@
 // The demo: made-up funnels from src/data.js, with time running fast.
-import { FUNNELS, SUP_RUNS } from './data.js?v=42d69163';
-import { mountDashboard } from './dashboard.js?v=42d69163';
-import { t } from './i18n.js?v=42d69163';
+import { FUNNELS, SUP_RUNS } from './data.js?v=a9daca8a';
+import { mountDashboard } from './dashboard.js?v=a9daca8a';
+import { t } from './i18n.js?v=a9daca8a';
 
 // The demo's pace (Limits): set here, it stays for the visit.
-let demoOff = new Set();
+let demoOff = new Set(), demoGoals = new Map([['claude', { plan: 80, stop: 95 }]]);
 let demoPace = { now: 1, changes: [{ pace: 1, at: Date.now() - 2 * 864e5, agent: null, reason: null }] };
 
 mountDashboard(FUNNELS, {
@@ -21,6 +21,9 @@ mountDashboard(FUNNELS, {
   // The quotas' switches: turned off here, off for the visit.
   quotasOff: () => demoOff,
   onQuotaOff: async (q, off) => { demoOff = new Set(demoOff); if (off) demoOff.add(q); else demoOff.delete(q); },
+  // And how far each is to be used: Claude's plan lower, some of it left for the person's own work.
+  quotaGoals: () => demoGoals,
+  onQuotaGoal: async (q, goal) => { demoGoals = new Map(demoGoals).set(q, goal); },
   wakeScripts: demoWakeScripts,
   // This week's new runs (a schedule or Run now) on Pro, without a limit: about a third of the week's runs
   // above, the rest went on in their conversations (answers, messages).
