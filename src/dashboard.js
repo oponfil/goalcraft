@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=a9daca8a';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=a9daca8a';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=a9daca8a';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=a9daca8a';
-import { runsIn, runStart } from './runs.js?v=a9daca8a';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=dc66897f';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=dc66897f';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=dc66897f';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=dc66897f';
+import { runsIn, runStart } from './runs.js?v=dc66897f';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -844,23 +844,22 @@ export function mountDashboard(funnels, opts = {}) {
       return usd ? t(from ? 'spend.planFrom' : 'spend.planPrice', name, '$' + money[usd % 1 ? 1 : 0].format(usd)) : t('spend.planName', name);
     };
     const usedTip = l => { const r = rateOf(l); return [r ? t('spend.usedUsd', fmtCost(used(l) / r), fmtCost(100 / r)) : t('spend.usedUsdNone'), planLine(l), costTip(l)].filter(Boolean).join('\n'); };
-    // Its switch, last: on, Goalcraft may start roles on it; off, on none (Kimi has none: Goalcraft doesn't
-    // start Kimi). An off line is dimmed.
-    const switchHtml = l => !STARTABLE.has(l.key) ? '<span></span>'
-      : `<label class="q-on" data-tip="${esc(t(offQuotas.has(l.key) ? 'spend.quotaOff' : 'spend.quotaOn', LIMIT_NAMES[l.key] ?? l.key))}"><input type="checkbox" class="switch q-switch" data-q="${esc(l.key)}"${offQuotas.has(l.key) ? '' : ' checked'}></label>`;
-    // How far it is to be used: two marks on its bar, the plan and the stop, and before the switch a button
-    // that opens the two under its line (kept open over a redraw: spendState.goalOpen).
+    // Its switch, in its settings: on, Goalcraft may start roles on it; off, on none (Kimi has none: Goalcraft
+    // doesn't start Kimi). An off line is dimmed.
+    const switchHtml = l => `<label class="q-on" data-tip="${esc(t(offQuotas.has(l.key) ? 'spend.quotaOff' : 'spend.quotaOn', LIMIT_NAMES[l.key] ?? l.key))}"><input type="checkbox" class="switch q-switch" data-q="${esc(l.key)}"${offQuotas.has(l.key) ? '' : ' checked'}>${esc(t('spend.quotaUse'))}</label>`;
+    // How far it is to be used: two marks on its bar, the plan and the stop, and last on its line a button
+    // that opens its settings under it: the switch and the two (kept open over a redraw: spendState.goalOpen).
     const GEAR = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M1.5 4.5h6M11.5 4.5h3M1.5 11.5h3M8.5 11.5h6"/><path fill="currentColor" d="M7.5 2h4v5h-4zM4.5 9h4v5h-4z"/></svg>';
     const goalMarks = l => { if (!STARTABLE.has(l.key)) return ''; const g = goalOf(l.key); return `<i class="goal" style="left:${g.plan}%"></i><i class="goal stop" style="left:${g.stop}%"></i>`; };
     const goalHtml = l => {
       if (!STARTABLE.has(l.key)) return '<span></span>';
-      const g = goalOf(l.key), open = spendState.goalOpen === l.key;
-      return `<button type="button" class="q-goal${open ? ' on' : ''}" data-q="${esc(l.key)}" aria-expanded="${open}" aria-label="${esc(t('spend.goalTip', g.plan, g.stop))}" data-tip="${esc(t('spend.goalTip', g.plan, g.stop))}">${GEAR}</button>`;
+      const g = goalOf(l.key), open = spendState.goalOpen === l.key, tip = offQuotas.has(l.key) ? t('spend.goalOffTip') : t('spend.goalTip', g.plan, g.stop);
+      return `<button type="button" class="q-goal${open ? ' on' : ''}" data-q="${esc(l.key)}" aria-expanded="${open}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${GEAR}</button>`;
     };
     const goalBox = l => {
       if (!STARTABLE.has(l.key) || spendState.goalOpen !== l.key) return '';
       const g = goalOf(l.key), field = (k, tip) => `<label data-tip="${esc(t(tip))}">${esc(t(k === 'plan' ? 'spend.goalPlan' : 'spend.goalStop'))} <input type="number" inputmode="numeric" min="1" max="100" step="5" value="${g[k]}" data-k="${k}"> %</label>`;
-      return `<div class="goal-box" data-q="${esc(l.key)}" data-plan="${g.plan}" data-stop="${g.stop}">${field('plan', 'spend.goalPlanTip')}${field('stop', 'spend.goalStopTip')}</div>`;
+      return `<div class="goal-box" data-q="${esc(l.key)}" data-plan="${g.plan}" data-stop="${g.stop}">${switchHtml(l)}${field('plan', 'spend.goalPlanTip')}${field('stop', 'spend.goalStopTip')}</div>`;
     };
     // On hover of its name, the quota until its reset: when that is and where it will be then. On its bar
     // also the runs to come until then, by role: each one's runs, their $ and what they take of it, the
@@ -878,7 +877,7 @@ export function mountDashboard(funnels, opts = {}) {
       return quotaHead(l, name, f) + table;
     };
     const row = (logo, name, l, bar, f, tip) => `<li${offQuotas.has(l.key) ? ' class="off"' : ''}><span class="who" data-tip-html="${esc(quotaHead(l, name, f))}">${logo}<span>${nameHtml(name)}</span></span>${fcIcon(f, tip)}
-        ${bar}<b${usedTip(l) ? ` class="usd" data-tip="${esc(usedTip(l))}"` : ''}>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span>${goalHtml(l)}${switchHtml(l)}${goalBox(l)}</li>`;
+        ${bar}<b${usedTip(l) ? ` class="usd" data-tip="${esc(usedTip(l))}"` : ''}>${esc(fmtPercent(used(l)))}</b><span class="when">${esc(when(l))}</span>${goalHtml(l)}${goalBox(l)}</li>`;
     const sorted = list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
     // Antigravity's two quotas (Gemini; Claude and GPT) are a line each, as two plans.
     const rows = sorted.map(l => {
@@ -947,13 +946,13 @@ export function mountDashboard(funnels, opts = {}) {
     }));
     root.querySelectorAll('.goal-box').forEach(box => {
       box.addEventListener('click', e => e.stopPropagation());
-      box.querySelectorAll('input').forEach(el => el.addEventListener('change', async () => {
+      box.querySelectorAll('input[type=number]').forEach(el => el.addEventListener('change', async () => {
         const k = el.dataset.k, was = { plan: Number(box.dataset.plan), stop: Number(box.dataset.stop) }, n = Math.round(Number(el.value));
         if (!el.value || !Number.isFinite(n)) { el.value = was[k]; return; }
         const v = Math.min(100, Math.max(1, n)), goal = { ...was, [k]: v };
         if (k === 'plan') goal.stop = Math.max(goal.stop, v); else goal.plan = Math.min(goal.plan, v);
         if (goal.plan === was.plan && goal.stop === was.stop) { el.value = was[k]; return; }
-        const inputs = [...box.querySelectorAll('input')];
+        const inputs = [...box.querySelectorAll('input[type=number]')];
         inputs.forEach(i => { i.disabled = true; });
         try { await opts.onQuotaGoal?.(box.dataset.q, goal); redraw(); }
         catch { inputs.forEach(i => { i.disabled = false; i.value = was[i.dataset.k]; }); }

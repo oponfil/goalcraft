@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=a9daca8a';
-import vi from './lang/vi.js?v=a9daca8a';
-import ja from './lang/ja.js?v=a9daca8a';
-import pt from './lang/pt.js?v=a9daca8a';
-import tr from './lang/tr.js?v=a9daca8a';
-import ko from './lang/ko.js?v=a9daca8a';
+import es from './lang/es.js?v=dc66897f';
+import vi from './lang/vi.js?v=dc66897f';
+import ja from './lang/ja.js?v=dc66897f';
+import pt from './lang/pt.js?v=dc66897f';
+import tr from './lang/tr.js?v=dc66897f';
+import ko from './lang/ko.js?v=dc66897f';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -419,6 +419,8 @@ const STRINGS = {
   'spend.quotaOn': L(q => `On: Goalcraft may start agents on ${q}. Click to turn it off`, q => `Включено: Goalcraft может запускать агентов на ${q}. Нажмите, чтобы выключить`),
   'spend.goalPlan': L('Plan', 'План'),
   'spend.goalStop': L('Hard stop', 'Жёсткий стоп'),
+  'spend.quotaUse': L('Start agents', 'Запускать агентов'),
+  'spend.goalOffTip': L('Off: no agents start on it. Click to change', 'Выключено: агенты на ней не запускаются. Нажмите, чтобы изменить'),
   'spend.goalTip': L((plan, stop) => `Plan ${plan}%, hard stop ${stop}%. Click to change`, (plan, stop) => `План ${plan}%, жёсткий стоп ${stop}%. Нажмите, чтобы изменить`),
   'spend.goalPlanTip': L('Roles that run evenly by the quotas spread their runs up to it, and go past it only when their other quotas have no room.', 'Роли в режиме «Равномерно по квотам» распределяют запуски до него, а выше идут, только если на других их квотах нет места.'),
   'spend.goalStopTip': L('From it on, no new run starts on this quota, in any mode.', 'С него новые запуски на этой квоте не начинаются, в любом режиме.'),
