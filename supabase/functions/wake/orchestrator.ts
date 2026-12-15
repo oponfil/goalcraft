@@ -193,7 +193,6 @@ export function prompt(role: Row, funnel: Row, presence: Row | null, ex: Row, re
     `4. Call get_messages and take the answers to your questions (get_answer); reply to each in one short line. When you need the funnel's state, call list_funnels with funnel_id "${funnel.key}" (not every funnel).`,
     `5. At the end write what this run did into the "last run" block of your instructions, then set_agent_state(sleep) with summary, what this run did in one short line${scheduled ? ' (no next_run_at: Goalcraft starts you on the role\'s schedule)' : ' with next_run_at, when you should run next'}.`,
     ...(pace !== 1 ? [`The person's agents run at pace ${paceLabel(pace)} now (one setting for all of them, apart from each role's schedule: set_pace, see list_funnels): ${scheduled ? `your schedule "${role.schedule}" runs ${pace < 1 ? `only every ${Math.round(1 / pace)}th of its times` : `${pace} times as often`}` : `the next_run_at you name is ${pace < 1 ? `${Math.round(1 / pace)} times further` : `${pace} times nearer`}`}.`] : []),
-    'If something you need doesn\'t work (a tool or connector such as Basic Memory, a browser or a sheet is missing or fails, a note or page won\'t open, access is denied), don\'t retry it again and again, guess or go on without it: stop at once and ask the person with set_agent_state(ask, question): what failed, its error, and what exactly they should connect or fix, where. Then wait for the answer as usual.',
   ]
   return lines.join('\n')
 }
