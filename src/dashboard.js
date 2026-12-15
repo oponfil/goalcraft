@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=dc66897f';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=dc66897f';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=dc66897f';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=dc66897f';
-import { runsIn, runStart } from './runs.js?v=dc66897f';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=2e17df80';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=2e17df80';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=2e17df80';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=2e17df80';
+import { runsIn, runStart } from './runs.js?v=2e17df80';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -807,8 +807,9 @@ export function mountDashboard(funnels, opts = {}) {
       if (!q) return null;
       const at = q.at ?? q.used, to = nextReset(l).getTime();
       // At its stop it is used up before its reset: the runs after go to another or are lost.
-      const { plan, stop } = goalOf(l.key);
-      return { at, to, plan, stop, level: at >= stop ? 'over' : at > plan ? 'past' : at < plan - 15 ? 'under' : 'ok', out: q.out };
+      // Against the plan, the percent as it is shown: 85.3% reads "≈ 85%", which is within a plan of 85%.
+      const { plan, stop } = goalOf(l.key), shown = Math.round(at);
+      return { at, to, plan, stop, level: at >= stop ? 'over' : shown > plan ? 'past' : shown < plan - 15 ? 'under' : 'ok', out: q.out };
     };
     const fcTip = f => !f ? '' : f.level === 'over' ? (f.out ? t('spend.fcOver', `${Math.round(f.at)}%`, resetFmt.format(new Date(f.out))) : t('spend.fcTight', `${Math.round(f.at)}%`, f.stop))
       : f.level === 'past' ? t('spend.fcPast', `${Math.round(f.at)}%`, f.plan)
