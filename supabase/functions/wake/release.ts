@@ -1,2 +1,2 @@
 // Written by tools/stamp.py from wake/goalcraft-wake.py: the version the scripts update themselves to.
-export const WAKE_RELEASE = { version: '2026-12-18.1', sha256: '0604622d15166aa6a5b1cec5239e67a98d4066ee4e56e23803df8394a72a4753' }
+export const WAKE_RELEASE = { version: '2026-12-18.2', sha256: '4a95eb50d541cb54ff9a40e0d67ee7b551dc34c8dc354b4c685f970584017bce' }

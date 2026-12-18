@@ -68,7 +68,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-18.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-18.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -897,16 +897,94 @@ def claude_env():
     return {**os.environ, 'CLAUDE_CODE_OAUTH_TOKEN': k} if k else None
 
 
+# A terminal's control sequences: CSI (with its private markers ? < > =), OSC, and the short ESC ones.
+TERM_SEQ = re.compile(r'\x1b\[([?<>=]?)([0-9;:]*)[ -/]*([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b.|.', re.S)
+
+
+def screen_of(raw):
+    """What a terminal shows after raw, line by line. Claude Code (Ink) redraws only the cells that change:
+    a cell that already holds the right character from an earlier frame is jumped over (ESC[10G), so the
+    stream alone can lack a letter of the key ("sk-ant-" then "at01-…": the Mac, 18.12.2026, found by its
+    agent). Replaying it on rows of cells gives the key whole."""
+    rows, r, c = [[]], 0, 0
+    for m in TERM_SEQ.finditer(raw):
+        s = m.group(0)
+        if m.group(3):  # CSI
+            if m.group(1):
+                continue
+            nums = [int(x) if x.isdigit() else 0 for x in re.split('[;:]', m.group(2))] if m.group(2) else []
+            first = nums[0] if nums and nums[0] else 1
+            f = m.group(3)
+            while len(rows) <= r:
+                rows.append([])
+            row = rows[r]
+            if f == 'A':
+                r = max(0, r - first)
+            elif f in 'Be':
+                r += first
+            elif f in 'Ca':
+                c += first
+            elif f == 'D':
+                c = max(0, c - first)
+            elif f in 'G`':
+                c = first - 1
+            elif f in 'Hf':
+                r, c = first - 1, (nums[1] if len(nums) > 1 and nums[1] else 1) - 1
+            elif f == 'E':
+                r, c = r + first, 0
+            elif f == 'F':
+                r, c = max(0, r - first), 0
+            elif f == 'K':
+                mode = nums[0] if nums else 0
+                if mode == 0:
+                    del row[c:]
+                elif mode == 1:
+                    row[:c + 1] = [' '] * min(len(row), c + 1)
+                else:
+                    row.clear()
+            elif f == 'J':
+                mode = nums[0] if nums else 0
+                if mode == 0:
+                    del row[c:]
+                    del rows[r + 1:]
+                elif mode in (2, 3):
+                    rows = [[] for _ in range(r + 1)]
+            continue
+        if s.startswith('\x1b'):
+            continue
+        if s == '\r':
+            c = 0
+        elif s == '\n':
+            r, c = r + 1, 0
+        elif s == '\b':
+            c = max(0, c - 1)
+        elif s == '\t':
+            c = (c // 8 + 1) * 8
+        elif ord(s) >= 32:
+            while len(rows) <= r:
+                rows.append([])
+            row = rows[r]
+            if len(row) < c:
+                row.extend(' ' * (c - len(row)))
+            if c < len(row):
+                row[c] = s
+            else:
+                row.append(s)
+            c += 1
+    return [''.join(row).rstrip() for row in rows]
+
+
 def get_claude_key():
     """Run `claude setup-token` and keep the year-long key it gives in CLAUDE_KEY, never printing it (long
     code-like pieces of what it shows are hidden). It opens the browser on claude.ai: where that is signed
-    in, it is done in seconds (the PC, 18.12.2026). It wants a terminal, so it runs in a pseudo-terminal:
-    pty on macOS and Linux, pywinpty on Windows (installed here the first time). None when it worked, else why not."""
+    in, it is done in seconds (the PC and the Mac, 18.12.2026). It wants a terminal, so it runs in a
+    pseudo-terminal: pty on macOS and Linux, pywinpty on Windows (installed here the first time). The key
+    is read from the screen as a terminal shows it (screen_of). None when it worked, else why not, with
+    the last lines it showed (hidden as above): under launchd or the Windows task nothing is printed."""
     claude = find_claude()
     if not claude:
         return 'claude command not found'
-    ansi = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[=>()][0-9A-Za-z]?')
-    found = lambda text: KEY_TOKEN.search(ansi.sub('', text)) or KEY_TOKEN.search(re.sub(r'\s', '', ansi.sub('', text)))
+    hide = lambda line: re.sub(r'[A-Za-z0-9_\-]{16,}', '…', line)
     if WINDOWS:
         try:
             from winpty import PtyProcess
@@ -927,14 +1005,16 @@ def get_claude_key():
         p = PtyProcess.spawn([claude, 'setup-token'], dimensions=(50, 400))  # wide: the key on one line
         read, alive, stop = (lambda: p.read(4096)), p.isalive, (lambda: p.terminate(force=True))
     else:
-        import fcntl, pty, select, struct, termios
+        import codecs, fcntl, pty, select, struct, termios
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 400, 0, 0))
         p = subprocess.Popen([claude, 'setup-token'], stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True)
         os.close(slave)
-        read = lambda: os.read(master, 4096).decode('utf-8', 'replace') if select.select([master], [], [], 1)[0] else ''
+        text = codecs.getincrementaldecoder('utf-8')('replace')  # a character split between two reads stays whole
+        read = lambda: text.decode(os.read(master, 4096)) if select.select([master], [], [], 1)[0] else ''
         alive, stop = (lambda: p.poll() is None), p.kill
-    raw, shown, deadline = '', '', time.time() + 600
+    raw, link, deadline = '', None, time.time() + 600
+    found = lambda: next((m for m in map(KEY_TOKEN.search, screen_of(raw)) if m), None)
     try:
         while time.time() < deadline:
             try:
@@ -947,23 +1027,23 @@ def get_claude_key():
                 time.sleep(0.2)
                 continue
             raw += chunk
-            # What it shows, for the person: its sign-in link whole (should the browser not open), the rest
-            # with every long code-like piece hidden, the key among them.
-            for line in ansi.sub('', chunk).splitlines():
-                line = line.strip()
-                if line and line not in shown:
-                    shown += line + '\n'
-                    print(line if line.startswith('https://') else re.sub(r'[A-Za-z0-9_\-]{16,}', '…', line), flush=True)
-            if found(raw):
+            # Its sign-in link, for the person in a terminal, should the browser not open.
+            m = re.search(r'https://\S*oauth/authorize\S*', '\n'.join(screen_of(raw)))
+            if m and not link:
+                link = m.group(0)
+                print(f'If the browser didn\'t open, open: {link}', flush=True)
+            if found():
                 break
     finally:
         try:
             stop()
         except Exception:
             pass
-    m = found(raw)
+    m = found()
     if not m:
-        return 'no key came (see what it said above)'
+        said = [hide(line.strip()) for line in screen_of(raw) if line.strip() and not line.strip().startswith('https://')]
+        log('claude-key: no key came; it showed: ' + ' | '.join(said[-6:]))
+        return 'no key came; it showed: ' + ' | '.join(said[-3:])[-200:]
     CLAUDE_KEY.write_text(m.group(0), encoding='utf-8')
     if not WINDOWS:
         os.chmod(CLAUDE_KEY, 0o600)
