@@ -17,6 +17,7 @@ be resumed in one conversation from outside.
     python3 goalcraft-wake.py once            one check, then exit (to try it)
     python3 goalcraft-wake.py usage           read and send the agents' token use now, and print it
     python3 goalcraft-wake.py limit           read and send the plans' limits now (Claude, Codex, Antigravity, Grok Bot, Kimi), and print them
+    python3 goalcraft-wake.py claude-key      get Claude Code's year-long key (`claude setup-token`) and keep it in ~/.goalcraft/claude-token
     python3 goalcraft-wake.py run             the loop itself (what install starts)
     python3 goalcraft-wake.py version         print this script's version
     python3 goalcraft-wake.py listen <funnel_id> <agent>   wait in a Claude app chat for what wakes that agent (see below)
@@ -67,7 +68,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-15.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-18.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -130,7 +131,7 @@ OURS = {'User-Agent': AGENT, 'X-Goalcraft-Computer': urllib.parse.quote(COMPUTER
 # warning, red for an error): a code the dashboard words in the person's language, its level, a few
 # details (the agent; why, in English), and until when it holds unless said again. Sent with every request.
 problems = {}
-PROBLEM_HOURS = {'cant_wake': 1, 'wake_failed': 24}  # a passing trouble fades unless it happens again
+PROBLEM_HOURS = {'cant_wake': 1, 'wake_failed': 24, 'claude_key_failed': 24}  # a passing trouble fades unless it happens again
 
 
 def problem(code, level=None, agent=None, why=None):
@@ -476,6 +477,7 @@ def start_run(item, cmd, cwd):
         started = time.time()
         try:
             out = subprocess.run(cmd, cwd=cwd, capture_output=True, encoding='utf-8', errors='replace',
+                                 env=claude_env() if item['app'] == 'claude' else None,
                                  creationflags=NO_WINDOW)  # a woken agent works as long as it needs
             last = (out.stdout.strip().splitlines() or [''])[-1][:200]
             log(f'woke {who} in {time.time() - started:.0f}s, exit {out.returncode}: {last}')
@@ -486,7 +488,7 @@ def start_run(item, cmd, cwd):
                 retry[key] = {'item': item, 'failed': now, 'first': retry.get(key, {}).get('first', now), 'at': now + RETRY_EVERY}
                 return
             retry.pop(key, None)
-            if 'Failed to authenticate' in out.stdout + out.stderr or 'Not logged in' in out.stdout + out.stderr:
+            if re.search(r'Failed to authenticate|Not logged in|reached its time limit', out.stdout + out.stderr):
                 log(f'  {SIGN_IN_HINT}')
                 problem('claude_signed_out', 'error')
             elif out.returncode:
@@ -870,8 +872,103 @@ def keychain(service):
 
 
 SIGN_IN_HINT = ('Claude Code is signed out on this computer, so its agents can\'t be woken and the Claude limit isn\'t read: '
-                'run `claude auth login` once in a terminal here (the Claude app\'s own sign-in doesn\'t count for it)')
+                'get its year-long key once with `python3 ~/.goalcraft/goalcraft-wake.py claude-key` (or run `claude auth login`, '
+                'which lasts about a month), in a terminal here (the Claude app\'s own sign-in doesn\'t count for it)')
 renewed_at = 0  # when Claude Code was last asked to renew its sign-in
+# Claude Code's year-long key (`claude setup-token`, which `claude-key` runs), when there is one. Its sign-in
+# (`claude auth login`) lasts about a month and can't be renewed after that ("this login reached its time
+# limit": the PC, 17.12.2026, 17 starts failed); the key lasts a year. Claude Code takes it from
+# CLAUDE_CODE_OAUTH_TOKEN before its sign-in, so every run the script starts gets it.
+CLAUDE_KEY = DIR / 'claude-token'
+KEY_TOKEN = re.compile(r'sk-ant-oat\d{2}-[A-Za-z0-9_\-]{60,}')
+
+
+def claude_key():
+    try:
+        k = CLAUDE_KEY.read_text(encoding='utf-8').strip()
+        return k if k.startswith('sk-ant-') else None
+    except OSError:
+        return None
+
+
+def claude_env():
+    """The environment Claude Code runs with here: the key in it where there is one, else as it is."""
+    k = claude_key()
+    return {**os.environ, 'CLAUDE_CODE_OAUTH_TOKEN': k} if k else None
+
+
+def get_claude_key():
+    """Run `claude setup-token` and keep the year-long key it gives in CLAUDE_KEY, never printing it (long
+    code-like pieces of what it shows are hidden). It opens the browser on claude.ai: where that is signed
+    in, it is done in seconds (the PC, 18.12.2026). It wants a terminal, so it runs in a pseudo-terminal:
+    pty on macOS and Linux, pywinpty on Windows (installed here the first time). None when it worked, else why not."""
+    claude = find_claude()
+    if not claude:
+        return 'claude command not found'
+    ansi = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[=>()][0-9A-Za-z]?')
+    found = lambda text: KEY_TOKEN.search(ansi.sub('', text)) or KEY_TOKEN.search(re.sub(r'\s', '', ansi.sub('', text)))
+    if WINDOWS:
+        try:
+            from winpty import PtyProcess
+        except ImportError:
+            # Installed once, the first time a key is asked for here (the person asked for it).
+            py = pathlib.Path(sys.executable).with_name('python.exe')
+            r = subprocess.run([str(py) if py.exists() else sys.executable, '-m', 'pip', 'install', '--user', '-q', 'pywinpty'],
+                               capture_output=True, encoding='utf-8', errors='replace', timeout=600, creationflags=NO_WINDOW)
+            log(f'claude-key: installed pywinpty (exit {r.returncode})' if not r.returncode else f'claude-key: pip install pywinpty: {r.stderr.strip()[-300:]}')
+            try:
+                import site, importlib
+                importlib.invalidate_caches()
+                if site.getusersitepackages() not in sys.path:
+                    sys.path.append(site.getusersitepackages())
+                from winpty import PtyProcess
+            except ImportError:
+                return 'it needs pywinpty on Windows, and installing it failed: run `pip install pywinpty` and try again'
+        p = PtyProcess.spawn([claude, 'setup-token'], dimensions=(50, 400))  # wide: the key on one line
+        read, alive, stop = (lambda: p.read(4096)), p.isalive, (lambda: p.terminate(force=True))
+    else:
+        import fcntl, pty, select, struct, termios
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 400, 0, 0))
+        p = subprocess.Popen([claude, 'setup-token'], stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True)
+        os.close(slave)
+        read = lambda: os.read(master, 4096).decode('utf-8', 'replace') if select.select([master], [], [], 1)[0] else ''
+        alive, stop = (lambda: p.poll() is None), p.kill
+    raw, shown, deadline = '', '', time.time() + 600
+    try:
+        while time.time() < deadline:
+            try:
+                chunk = read()
+            except (EOFError, OSError):
+                break
+            if not chunk:
+                if not alive():
+                    break
+                time.sleep(0.2)
+                continue
+            raw += chunk
+            # What it shows, for the person: its sign-in link whole (should the browser not open), the rest
+            # with every long code-like piece hidden, the key among them.
+            for line in ansi.sub('', chunk).splitlines():
+                line = line.strip()
+                if line and line not in shown:
+                    shown += line + '\n'
+                    print(line if line.startswith('https://') else re.sub(r'[A-Za-z0-9_\-]{16,}', '…', line), flush=True)
+            if found(raw):
+                break
+    finally:
+        try:
+            stop()
+        except Exception:
+            pass
+    m = found(raw)
+    if not m:
+        return 'no key came (see what it said above)'
+    CLAUDE_KEY.write_text(m.group(0), encoding='utf-8')
+    if not WINDOWS:
+        os.chmod(CLAUDE_KEY, 0o600)
+    log(f'claude-key: Claude Code\'s year-long key is kept in {CLAUDE_KEY}')
+    return None
 
 
 def claude_sign_in():
@@ -928,25 +1025,118 @@ def claude_token():
     return None
 
 
+KEY_DAYS = 365  # what `claude setup-token` says its key lasts ("valid for 1 year")
+KEY_WARN_DAYS = 14  # the board warns this long before it ends
+key_getting = False  # a Get key from the board under way
+
+
+def claude_key_state():
+    """For the board (the inventory's claude): whether this computer has the key, and until when it lasts,
+    counted from when it was kept here; claude_key_expiring in its last KEY_WARN_DAYS."""
+    if not claude_key():
+        problem('claude_key_expiring')
+        return {'key': False}
+    until = CLAUDE_KEY.stat().st_mtime + KEY_DAYS * 86400
+    if until - time.time() < KEY_WARN_DAYS * 86400:
+        problem('claude_key_expiring', 'warning', why=time.strftime('%Y-%m-%d', time.localtime(until)))
+    else:
+        problem('claude_key_expiring')
+    return {'key': True, 'key_until': iso(until)}
+
+
+def key_from_board(key):
+    """Get key by this computer on the board: get_claude_key here, as `claude-key` in a terminal does (the
+    browser opens claude.ai on this computer; where it is signed in, nobody needs to be there), then say
+    how it went: the board learns of the key at once (the inventory) and the limit is read again with it;
+    or claude_key_failed, with why."""
+    global key_getting
+    if key_getting:
+        return
+    key_getting = True
+    try:
+        log('claude-key: asked from the board')
+        problem('claude_key_failed')
+        err = get_claude_key()
+        if err:
+            log(f'claude-key: {err}')
+            problem('claude_key_failed', 'error', why=err)
+            return
+        problem('claude_signed_out')
+        send_inventory(key)
+        limit_next_after(0)
+    except Exception as e:
+        log(f'claude-key: {type(e).__name__}: {e}')
+        problem('claude_key_failed', 'error', why=f'{type(e).__name__}: {e}')
+    finally:
+        key_getting = False
+
+
+def claude_key_usage():
+    """The Claude limit as Claude Code itself is told it, for when only the key is left: the usage API wants
+    a sign-in that may read the profile (user:profile), which the key can't (403). A one-word answer from
+    Haiku, with no tools, settings or saved session (≈$0.0002, 18.12.2026), has a rate_limit_event with the
+    week's share, whole (0.14), and the 5 hours' when that window is near. In the usage API's shape, or None
+    (and when the key is turned down, claude_signed_out)."""
+    claude = find_claude()
+    if not claude:
+        return None
+    work = DIR / 'limit-run'  # an empty folder: no CLAUDE.md or project settings to read
+    work.mkdir(exist_ok=True)
+    cmd = [claude, '-p', '--model', 'haiku', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
+           '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands',
+           '--system-prompt', 'Reply with one word.', 'Hi']
+    try:
+        r = subprocess.run(cmd, cwd=str(work), env=claude_env(), capture_output=True, encoding='utf-8', errors='replace',
+                           timeout=120, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+    except Exception as e:
+        log(f'limit: with the key: {type(e).__name__}: {e}')
+        return None
+    info = None
+    for line in r.stdout.splitlines():
+        try:
+            j = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(j, dict) and j.get('type') == 'rate_limit_event':
+            info = j.get('rate_limit_info') or {}
+    if info is None:
+        said = (r.stderr.strip() or r.stdout.strip())[-300:].replace('\n', ' ')
+        log(f'limit: no limit in Claude Code\'s answer with the key (exit {r.returncode}): {said}')
+        if re.search(r'401|403|authenticat|oauth|log ?in|token', said, re.I):
+            if 'claude_signed_out' not in problems:
+                log(f'limit: the key in {CLAUDE_KEY} was turned down: {SIGN_IN_HINT}')
+            problem('claude_signed_out', 'error')
+        return None
+    windows = info.get('unifiedWindows') or {}
+    shape = lambda w: ({'utilization': round(w['utilization'] * 100, 1), 'resets_at': iso(w['resetsAt']) if w.get('resetsAt') else None}
+                       if isinstance(w, dict) and w.get('utilization') is not None else {})
+    return {'seven_day': shape(windows.get('seven_day')), 'five_hour': shape(windows.get('five_hour'))}
+
+
 def report_limit(key, show=False):
     """Read how much of the Claude plan's limit is used and send it to Goalcraft, with what every local
     session cost since the reading before and since the limit's week began."""
     token = claude_token()
-    if not token:
+    if token:
+        req = urllib.request.Request('https://api.anthropic.com/api/oauth/usage', headers={
+            'Authorization': f'Bearer {token}', 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                u = json.load(r)
+        except Exception as e:
+            log(f'limit: could not read it: {e}')
+            return False
+    elif claude_key():
+        u = claude_key_usage()
+        if u is None:
+            return 'signed out' if 'claude_signed_out' in problems else False
+    else:
         if claude_sign_in():
             if 'claude_signed_out' not in problems:
                 log(f'limit: {SIGN_IN_HINT}')  # once, not with every reading
             problem('claude_signed_out', 'error')
         return 'signed out'  # nothing to try again soon: at the next reading
     problem('claude_signed_out')
-    req = urllib.request.Request('https://api.anthropic.com/api/oauth/usage', headers={
-        'Authorization': f'Bearer {token}', 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            u = json.load(r)
-    except Exception as e:
-        log(f'limit: could not read it: {e}')
-        return False
     week, session = u.get('seven_day') or {}, u.get('five_hour') or {}
     # The percent to a tenth (utilization_precise, 17.4) where the answer has it: utilization is that
     # rounded up to a whole one (18), and at a few percent into the week that's a fifth off the $ rate.
@@ -1971,6 +2161,8 @@ def check(key):
             else 'started again from the board')
     if stopped:
         return 200
+    if got.get('claude_key'):  # Get key on the board
+        threading.Thread(target=key_from_board, args=(key,), daemon=True).start()
     take_launches(key, got.get('launches'))  # the orchestrator's starts for this computer
     now, ready = time.time(), []
     try_again(now)
@@ -2060,7 +2252,7 @@ def inventory():
     """What this computer can run for the orchestrator: each app there and its models."""
     inv = {}
     if find_claude():
-        inv['claude'] = {'models': CLAUDE_MODELS}
+        inv['claude'] = {'models': CLAUDE_MODELS, **claude_key_state()}
     if find('codex'):
         try:
             cache = json.loads((HOME / '.codex' / 'models_cache.json').read_text(encoding='utf-8'))
@@ -2259,7 +2451,7 @@ def launch_command(l):
         # Its name in the Claude app (the role's name on the board, as every app's new conversation is named:
         # Codex's after its run, codex_name): without one the app names it by its folder.
         cmd += ['--name', l['title']] if l.get('title') and not l.get('resumed') and '--name' in claude_help(claude) else []
-        return cmd + ['--', note], None
+        return (cmd + ['--', note], claude_env()), None
     if l['app'] == 'codex':
         codex = find('codex')
         if not codex:
@@ -3002,6 +3194,11 @@ if __name__ == '__main__':
         print('Grok Bot: sent' if report_grok_limit(key, show=True) else 'Grok Bot: not signed in here or failed')
         print('Kimi: sent' if report_kimi_limit(key, show=True) else 'Kimi: not signed in here or failed')
         print('Codex: sent' if report_codex_limit(key, show=True) else 'Codex: no limit logged here')
+    elif cmd == 'claude-key':
+        err = get_claude_key()
+        print(f'Claude Code: its year-long key is kept in {CLAUDE_KEY}; the agents woken here and the Claude limit use it'
+              if not err else f'Claude Code: {err}')
+        sys.exit(1 if err else 0)
     elif cmd == 'once':
         print('ok' if check(key_or_exit()) == 200 else 'failed: see ~/.goalcraft/wake.log')
         time.sleep(1)

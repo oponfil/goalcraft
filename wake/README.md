@@ -19,7 +19,9 @@ The script tells Goalcraft with every check what is wrong on its computer, and t
 
 | Problem | Level | What to do |
 |---|---|---|
-| Claude Code is signed out (`claude_signed_out`) | error | `claude auth login` in a terminal on that computer (see [Claude Code's own sign-in](#claude-codes-own-sign-in)) |
+| Claude Code is signed out (`claude_signed_out`) | error | the key button by that computer in the scripts list, or `python3 ~/.goalcraft/goalcraft-wake.py claude-key` (a key for a year) or `claude auth login` (about a month) in a terminal on that computer (see [Claude Code's own sign-in](#claude-codes-own-sign-in)) |
+| Getting Claude Code's key from the board failed (`claude_key_failed`, a day) | error | the line says why; press the key button again, or run `claude-key` in a terminal there |
+| Claude Code's key here ends within 14 days (`claude_key_expiring`) | warning | the key button by that computer gets a new one |
 | Claude Code or Codex isn't installed (`claude_missing`, `codex_missing`) while an agent there needs it | error | install it and sign in |
 | Google Antigravity isn't running (`antigravity_off`), so a Gemini agent can't be woken | warning | open Antigravity |
 | macOS refused the keychain entry (`keychain_denied`) | warning | `python3 ~/.goalcraft/goalcraft-wake.py limit` asks again |
@@ -65,6 +67,16 @@ claude auth login
 The script looks for `claude` on the PATH and in `~/.local/bin` (where Claude Code installs itself), on Windows also among npm's tools; failing that, it takes the newest copy the Claude app keeps for itself (`claude-code/<version>/…` in the app's folder: `%APPDATA%\Claude` on Windows, `~/Library/Application Support/Claude` on a Mac), which changes with every update of the app. Either way it runs with Claude Code's sign-in.
 
 The sign-in's access token lasts hours and Claude Code renews it only when it runs, which here is seldom (only to wake an agent). So when it has run out, the script asks Claude Code to renew it with `claude mcp list`, at most once an hour: it costs no tokens, and to list the account's claude.ai connectors Claude Code renews the sign-in first (`claude auth status` doesn't: it only reads it). If even the renewal has run out (Claude Code not run for weeks), nothing can renew it but a new `claude auth login`: the log says so (`Claude Code is signed out on this computer…`), agents there aren't woken, and the Claude limit isn't read until then.
+
+That sign-in lasts about a month whatever is done: then Claude Code says "this login reached its time limit and cannot be renewed" (the PC, 17.12.2026: 17 starts on Claude failed until it was signed in again). So from 2026-12-18.1 the script can use Claude Code's year-long key instead, which `claude setup-token` gives:
+
+```bash
+python3 ~/.goalcraft/goalcraft-wake.py claude-key
+```
+
+It runs `claude setup-token`, which opens claude.ai in the browser (where that is signed in, it's done in seconds), and keeps the key in `~/.goalcraft/claude-token`, never printing it. On Windows it needs `pip install pywinpty` once (`claude setup-token` wants a terminal). Every run the script starts with Claude Code then has the key (`CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code takes before its sign-in). The key can't read the usage API (it asks for the profile scope, which the key hasn't), so while the sign-in still works the limit is read with it as before; once it has run out, from a one-word answer of Haiku with no tools or settings (about $0.0002 a reading), whose `rate_limit_event` gives the week's share in whole percent and the 5 hours' when that window is near. A key turned down shows as signed out, as above.
+
+The key can be got from the board too: by each computer with Claude Code, the scripts list in the spending card has a key button while that computer has no key, or its key was turned down, failed or ends within 14 days. Pressing it asks that computer's script (from the wake function's answer to its next check, once; an ask the script hasn't taken within an hour lapses) to do what `claude-key` does there: the browser on that computer opens claude.ai, and where it is signed in, nobody needs to be there (if claude.ai asks to confirm something, confirm it on that computer). On Windows the script installs pywinpty itself the first time (`pip install --user pywinpty`). Then the board learns of the key at once and the limit is read with it; if it failed, the line says why (`claude_key_failed`). The key counts as lasting a year from when it was kept here (the file's time): in its last 14 days the line warns (`claude_key_expiring`), and the key button gets a new one.
 
 A new key on a computer replaces that computer's old key, and the script installed with the old one stops with a note in its log.
 

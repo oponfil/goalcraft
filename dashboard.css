@@ -627,6 +627,7 @@ footer a.gh { display: inline-flex; vertical-align: -3px; }
   background: none; border: 2px solid var(--border); color: var(--text); cursor: pointer; }
 #pop details.scripts .script-btn:hover { border-color: var(--muted); }
 #pop details.scripts .script-btn:disabled { opacity: 0.45; cursor: wait; }
+#pop details.scripts .btns { display: inline-flex; gap: 4px; justify-content: flex-end; }
 #pop details.scripts .who { white-space: normal; overflow: visible; overflow-wrap: anywhere; cursor: help; }  /* the computer's name whole; its version on hover */
 #pop details.scripts .ok, #pop details.scripts .warn, #pop details.scripts .off { white-space: nowrap; cursor: help; }  /* what is wrong, on hover */
 #pop details.scripts .ok { color: #9FE870; }

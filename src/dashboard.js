@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=2e17df80';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=2e17df80';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=2e17df80';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=2e17df80';
-import { runsIn, runStart } from './runs.js?v=2e17df80';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=40fe12c0';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=40fe12c0';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=40fe12c0';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=40fe12c0';
+import { runsIn, runStart } from './runs.js?v=40fe12c0';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -130,7 +130,7 @@ const STARTABLE = new Set(['claude', 'codex', 'antigravity:gemini', 'antigravity
 // How far a quota is to be used, where the person set nothing (as the orchestrator's GOAL): plan, what
 // roles choosing evenly spread their runs up to; stop, at which no new run starts on it.
 const GOAL = { plan: 90, stop: 95 };
-const PLAN_PRICES_CHECKED = '2026-12-15';
+const PLAN_PRICES_CHECKED = '2026-12-18';
 const PLAN_PRICES = {
   claude: { Pro: 20, Max: 100, Ultra: 200, 'Max 5×': ['Max', 100], 'Max 20×': ['Ultra', 200] },
   codex: { Plus: 20, Pro: ['Pro', 100, true] },
@@ -1021,6 +1021,18 @@ export function mountDashboard(funnels, opts = {}) {
   const START_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>';
   const scriptBtn = c => !opts.stopWakeScript || !c.id ? '<span></span>'
     : `<button type="button" class="script-btn" data-key="${esc(c.id)}" data-stop="${c.stopped ? 0 : 1}" data-tip="${esc(t(c.stopped ? 'wake.startTip' : 'wake.stopTip'))}" aria-label="${esc(t(c.stopped ? 'wake.start' : 'wake.stop'))}">${c.stopped ? START_ICON : STOP_ICON}</button>`;
+  // Get key: Claude Code's year-long key for a computer's script, shown where it has Claude Code and the
+  // key is missing, turned down, failed or about to end (live board, scripts from 2026-12-18.1 on). Greyed
+  // out while an ask waits for the script (an hour at most).
+  const KEY_CODES = new Set(['claude_signed_out', 'claude_key_failed', 'claude_key_expiring']);
+  const KEY_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg>';
+  const keyAsked = c => c.keyAsked && Date.now() - c.keyAsked < 3600e3;
+  const keyBtn = c => {
+    if (!opts.askClaudeKey || !c.id || !c.claude || c.stopped || (c.version ?? '') < '2026-12-18.1') return '';
+    if (c.claudeKey && !(c.problems ?? []).some(p => KEY_CODES.has(p.code))) return '';
+    const asked = keyAsked(c);
+    return `<button type="button" class="script-btn key-btn" data-key="${esc(c.id)}"${asked ? ' disabled' : ''} data-tip="${esc(t(asked ? 'wake.keyAskedTip' : 'wake.keyTip'))}" aria-label="${esc(t('wake.key'))}">${KEY_ICON}</button>`;
+  };
   function scriptsBlock(w) {
     if (!w) return '';
     const now = Date.now(), list = w.computers ?? [];
@@ -1050,7 +1062,7 @@ export function mountDashboard(funnels, opts = {}) {
       const here = list.length > 1 && c.computer ? `<label class="here" data-tip="${esc(t('wake.hereTip'))}"><input type="radio" name="here-pc" value="${esc(c.computer)}"${c.computer === hereName ? ' checked' : ''}>${esc(t('wake.here'))}</label>` : '';
       return `<li${list.length > 1 ? ' class="pick-here"' : ''}><span class="who" data-tip="${esc(version)}">${esc(c.computer || t('wake.oldComputer'))}</span>${here}`
         + `<span class="${level}" data-tip="${esc(tip)}">${scriptMark(level)} ${esc(text)}</span>`
-        + `<span class="n" data-tip="${esc(agentsTip(ran))}">${esc(t('wake.agents', n, spanText))}</span>${scriptBtn(c)}</li>`;
+        + `<span class="n" data-tip="${esc(agentsTip(ran))}">${esc(t('wake.agents', n, spanText))}</span><span class="btns">${keyBtn(c)}${scriptBtn(c)}</span></li>`;
     }).join('');
     const running = list.filter(c => scriptRuns(c, now)).length;
     return `<details class="limits scripts"${open}><summary>${esc(t('wake.title'))} · ${esc(t('wake.count', running, list.length))} <span class="wake-marks">${list.map(c => scriptMark(statusOf(c)[0])).join('')}</span></summary>
@@ -2366,6 +2378,18 @@ export function mountDashboard(funnels, opts = {}) {
   // Stop or start a computer's wake script (its button in the scripts list): saved at once, the list
   // and the Spending button's dot redrawn; the script itself follows on its next check.
   pop.addEventListener('click', async e => {
+    const kb = e.target.closest('.key-btn');
+    if (kb) {
+      if (kb.disabled || !opts.askClaudeKey) return;
+      kb.disabled = true;
+      try { await opts.askClaudeKey(kb.dataset.key); }
+      catch (err) { console.error(err); kb.disabled = false; return; }
+      const c = lastScripts?.computers?.find(x => x.id === kb.dataset.key);
+      if (c) c.keyAsked = Date.now();
+      kb.dataset.tip = t('wake.keyAskedTip');
+      dropTip();
+      return;
+    }
     const b = e.target.closest('.script-btn');
     if (!b || b.disabled || !opts.stopWakeScript) return;
     b.disabled = true;

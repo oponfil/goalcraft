@@ -1,8 +1,8 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=2e17df80';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=2e17df80';
-import { cronNext } from './cron.js?v=2e17df80';
-import { runStart, runsIn } from './runs.js?v=2e17df80';
+import { supabase } from './auth.js?v=40fe12c0';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=40fe12c0';
+import { cronNext } from './cron.js?v=40fe12c0';
+import { runStart, runsIn } from './runs.js?v=40fe12c0';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -436,13 +436,20 @@ export async function stopWakeScript(id, stop) {
   if (error) throw error;
 }
 
+// Get key by a computer in the scripts list: its wake script gets Claude Code's year-long key on its next
+// check (`claude setup-token`; the browser there opens claude.ai), and the ask lapses after an hour.
+export async function askClaudeKey(id) {
+  const { error } = await supabase.from('wake_keys').update({ claude_key_asked_at: new Date().toISOString() }).eq('id', id);
+  if (error) throw error;
+}
+
 // The person's wake scripts, one per computer: whether each runs (it checks in every 10 seconds), its
 // version against the latest, and the agents whose runs it counted over the last week (each funnel's
 // agent once, with its latest run there, so the card can say how many for the hour, day or week it shows).
 // The spending card shows them, since only runs on a computer with a running script are counted.
 export async function wakeScripts() {
   const [keys, latest, counted] = await Promise.all([
-    supabase.from('wake_keys').select('id, computer, script_version, last_used_at, problems, stopped_at').not('last_used_at', 'is', null).order('last_used_at', { ascending: false }),
+    supabase.from('wake_keys').select('id, computer, script_version, last_used_at, problems, stopped_at, inventory, claude_key_asked_at').not('last_used_at', 'is', null).order('last_used_at', { ascending: false }),
     fetch(new URL('../wake/release.json', import.meta.url), { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null),
     all(() => supabase.from('agent_usage').select('wake_key_id, funnel_id, agent, ended_at').gte('ended_at', new Date(Date.now() - 7 * DAY).toISOString()).order('ended_at')),
   ]);
@@ -458,6 +465,9 @@ export async function wakeScripts() {
     latest: latest?.version ?? null,
     computers: keys.data.map(k => ({
       id: k.id, computer: k.computer, version: k.script_version, seen: Date.parse(k.last_used_at), problems: k.problems ?? [], stopped: !!k.stopped_at,
+      // Claude Code here, and its year-long key (scripts from 2026-12-18.1 on say): Get key by the computer.
+      claude: !!k.inventory?.claude, claudeKey: k.inventory?.claude?.key ?? null, keyUntil: k.inventory?.claude?.key_until ?? null,
+      keyAsked: k.claude_key_asked_at ? Date.parse(k.claude_key_asked_at) : null,
       agents: [...(agents.get(k.id) ?? [])].map(([k, at]) => ({ funnel: k.split('|')[0], agent: k.split('|').slice(1).join('|'), at })),
     })),
   };

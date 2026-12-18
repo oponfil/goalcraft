@@ -17,6 +17,8 @@
 //                          heartbeat too); { launch_ran: id, began } → { ok }: the agent took the start up in its chat in
 //                          the Claude app (begun at began), though it hasn't said so; { launch_done: id, ran: true }: that
 //                          run ended (done, the role sleeps); { inventory: { app: { models, running?, signed_in? } } } → { saved }
+//   Get key on the board (wake_keys.claude_key_asked_at, within the hour): GET /wake?claim=1 → { …, claude_key: true }
+//                          once: the script gets Claude Code's year-long key (`claude setup-token`; scripts from 2026-12-18.1 on)
 //   Stopped from the board (wake_keys.stopped_at): GET /wake?claim=1 → { wake: [], launches: [], stopped: true, script }:
 //                          the script only asks again every minute until it is started; claims are refused
 //   GET /wake?agents=1   → { agents: [{ agent, funnel_id, app, session }] }: the agents on this computer whose
@@ -225,7 +227,7 @@ async function saveUsage(user: string, keyId: string, body: any) {
 Deno.serve(async (req) => {
   const key = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '').trim()
   if (!key) return json({ error: 'no_key' }, 401)
-  const { data: owner, error: lookup } = await admin.from('wake_keys').select('id, user_id, computer, created_at, inventory, stopped_at').eq('key_hash', await sha256(key)).maybeSingle()
+  const { data: owner, error: lookup } = await admin.from('wake_keys').select('id, user_id, computer, created_at, inventory, stopped_at, claude_key_asked_at').eq('key_hash', await sha256(key)).maybeSingle()
   // The database not answering is not a bad key: a 401 makes the script stop for good (it takes the key
   // for removed), so a failed lookup is a 500, which it simply tries again (25.11.2026 the Mac's script
   // stopped this way during a database hiccup).
@@ -354,7 +356,10 @@ Deno.serve(async (req) => {
     let launches: any[] = []
     try { launches = await dispatch(admin, user, { ...owner, computer: computer ?? owner.computer, last_used_at: iso(now), inventory: owner.inventory }) }
     catch (e) { console.error('dispatch failed:', (e as Error)?.message ?? e) }
-    return json({ wake: [...wake.values()], launches, script })
+    // Get key on the board (wake_keys.claude_key_asked_at): handed to the script once, then cleared.
+    const askedKey = owner.claude_key_asked_at ? now - Date.parse(owner.claude_key_asked_at) < 3600e3 : false
+    if (owner.claude_key_asked_at) await admin.from('wake_keys').update({ claude_key_asked_at: null }).eq('id', owner.id)
+    return json({ wake: [...wake.values()], launches, script, ...(askedKey ? { claude_key: true } : {}) })
   }
   // Scripts from before 18 November 2026: all is marked as listed.
   const all = [...wake.values()].map(w => ({ funnel_id: w.funnel_id, agent: w.agent, marks: w.marks }))
