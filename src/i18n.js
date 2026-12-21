@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=44e4c42b';
-import vi from './lang/vi.js?v=44e4c42b';
-import ja from './lang/ja.js?v=44e4c42b';
-import pt from './lang/pt.js?v=44e4c42b';
-import tr from './lang/tr.js?v=44e4c42b';
-import ko from './lang/ko.js?v=44e4c42b';
+import es from './lang/es.js?v=9caad876';
+import vi from './lang/vi.js?v=9caad876';
+import ja from './lang/ja.js?v=9caad876';
+import pt from './lang/pt.js?v=9caad876';
+import tr from './lang/tr.js?v=9caad876';
+import ko from './lang/ko.js?v=9caad876';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -450,7 +450,8 @@ const STRINGS = {
   'wake.p.claude_key_expiring': L((a, until) => `Claude Code's sign-in here ends ${until}: press the key button by this computer to sign in again`, (a, until) => `Вход Claude Code здесь кончается ${until}: нажмите кнопку с ключом у этого компьютера, чтобы войти снова`, (a, until) => `这里的 Claude Code 登录将于 ${until} 到期：点这台电脑旁的钥匙按钮重新登录`, (a, until) => `การลงชื่อเข้าใช้ Claude Code ที่นี่จะหมดอายุ ${until}: กดปุ่มกุญแจข้างเครื่องนี้เพื่อลงชื่อเข้าใช้อีกครั้ง`),
   'wake.key': L('Sign Claude Code in', 'Войти в Claude Code', '登录 Claude Code', 'ลงชื่อเข้าใช้ Claude Code'),
   'wake.keyTip': L('Sign Claude Code in on this computer for about a month, so its Claude agents run with Gmail, Sheets and your other connectors. The script there opens claude.ai in the browser: confirm there if it asks', 'Войти в Claude Code на этом компьютере примерно на месяц, чтобы агенты Claude работали с Gmail, таблицами и другими вашими коннекторами. Скрипт там откроет claude.ai в браузере: если он что-то спросит, подтвердите', '在这台电脑上登录 Claude Code（约一个月有效），让 Claude 智能体能使用 Gmail、表格和你的其他连接器。那里的脚本会在浏览器中打开 claude.ai：若要求确认，请确认', 'ลงชื่อเข้าใช้ Claude Code บนเครื่องนี้ประมาณหนึ่งเดือน เพื่อให้เอเจนต์ Claude ทำงานกับ Gmail, Sheets และตัวเชื่อมต่ออื่นของคุณได้ สคริปต์ที่นั่นจะเปิด claude.ai ในเบราว์เซอร์: ถ้าถามอะไรให้ยืนยันที่นั่น'),
-  'wake.keyAskedTip': L('Asked: the script there signs in on its next check. If claude.ai asks for something in the browser there, confirm it there', 'Запрошено: скрипт там начнёт вход при следующей проверке. Если claude.ai в браузере там что-то спросит, подтвердите там', '已请求：那里的脚本会在下次检查时登录。若那里浏览器中的 claude.ai 要求确认，请在那里确认', 'ขอแล้ว: สคริปต์ที่นั่นจะลงชื่อเข้าใช้ในการตรวจครั้งถัดไป ถ้า claude.ai ในเบราว์เซอร์ที่นั่นถามอะไร ให้ยืนยันที่นั่น'),
+  'wake.keyAsked': L('opening the sign-in…', 'открываю вход…', '正在打开登录…', 'กำลังเปิดหน้าลงชื่อเข้าใช้…'),
+  'wake.keyAskedTip': L('Claude Code\'s sign-in opens in the browser on that computer within half a minute. If claude.ai asks for something there, confirm it there', 'Вход в Claude Code откроется в браузере на том компьютере в течение полуминуты. Если claude.ai там что-то спросит, подтвердите там', 'Claude Code 的登录页面会在半分钟内在那台电脑的浏览器中打开。若那里的 claude.ai 要求确认，请在那里确认', 'หน้าลงชื่อเข้าใช้ Claude Code จะเปิดในเบราว์เซอร์บนเครื่องนั้นภายในครึ่งนาที ถ้า claude.ai ที่นั่นถามอะไร ให้ยืนยันที่นั่น'),
   'wake.p.claude_missing': L('Claude Code isn\'t installed here: Claude agents can\'t be woken.\nInstall it and run: claude auth login', 'Claude Code здесь не установлен: агентов Claude не разбудить.\nУстановите его и выполните: claude auth login', '这里没有安装 Claude Code：无法唤醒 Claude 智能体。\n请安装后运行：claude auth login', 'ไม่ได้ติดตั้ง Claude Code ที่นี่: ปลุกเอเจนต์ Claude ไม่ได้\nติดตั้งแล้วรัน: claude auth login'),
   'wake.p.codex_missing': L('Codex isn\'t installed here: Codex agents can\'t be woken', 'Codex здесь не установлен: агентов Codex не разбудить', '这里没有安装 Codex：无法唤醒 Codex 智能体', 'ไม่ได้ติดตั้ง Codex ที่นี่: ปลุกเอเจนต์ Codex ไม่ได้'),
   'wake.p.antigravity_off': L((a) => `Google Antigravity isn't running: ${a} can't be woken`, (a) => `Google Antigravity не запущен: ${a} не разбудить`, (a) => `Google Antigravity 未运行：无法唤醒 ${a}`, (a) => `Google Antigravity ไม่ได้เปิดอยู่: ปลุก ${a} ไม่ได้`),

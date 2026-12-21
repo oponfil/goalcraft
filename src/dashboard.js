@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=44e4c42b';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=44e4c42b';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=44e4c42b';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=44e4c42b';
-import { runsIn, runStart } from './runs.js?v=44e4c42b';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=9caad876';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=9caad876';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=9caad876';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=9caad876';
+import { runsIn, runStart } from './runs.js?v=9caad876';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -1009,6 +1009,8 @@ export function mountDashboard(funnels, opts = {}) {
     if (old.length) return ['warn', t('wake.oldVersion'), said];
     return ['ok', t('wake.running'), t('wake.allGood')];
   }
+  // Its line in the list: after a press of the key button, that the sign-in is about to open there.
+  const scriptLine = (w, c, now) => keyBtn(c) && keyAsked(c) ? ['warn', t('wake.keyAsked'), t('wake.keyAskedTip')] : scriptStatus(w, c, now);
   // A script's mark, in its status's color: a play sign while it runs, a pause sign while it is stopped.
   const scriptMark = level => `<span class="wake-mark ${level}">${level === 'stopped'
     ? '<svg viewBox="0 0 10 10" width="11" height="11" fill="currentColor" aria-hidden="true"><rect x="1.5" y="1" width="2.5" height="8" rx="0.6"/><rect x="6" y="1" width="2.5" height="8" rx="0.6"/></svg>'
@@ -1024,10 +1026,12 @@ export function mountDashboard(funnels, opts = {}) {
   // Sign Claude Code in on a computer, through its script: shown where it has Claude Code and that is signed
   // out, failed to sign in or about to be signed out (live board, scripts from 2026-12-18.1 on, which got a
   // year-long key instead: with it Claude Code loads no claude.ai connectors, see the wake script). Greyed
-  // out while an ask waits for the script (an hour at most).
+  // out while an ask waits for the script (an hour at most), and for 2 minutes after a press here: the
+  // script has the ask by then, and claude.ai is opening there.
   const KEY_CODES = new Set(['claude_signed_out', 'claude_key_failed', 'claude_key_expiring']);
   const KEY_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg>';
-  const keyAsked = c => c.keyAsked && Date.now() - c.keyAsked < 3600e3;
+  const keyPressed = new Map();  // computer's id → when its key button was pressed here
+  const keyAsked = c => (c.keyAsked && Date.now() - c.keyAsked < 3600e3) || Date.now() - (keyPressed.get(c.id) ?? 0) < 120e3;
   const keyBtn = c => {
     if (!opts.askClaudeKey || !c.id || !c.claude || c.stopped || (c.version ?? '') < '2026-12-18.1') return '';
     if (c.claudeKey && !(c.problems ?? []).some(p => KEY_CODES.has(p.code))) return '';
@@ -1039,7 +1043,7 @@ export function mountDashboard(funnels, opts = {}) {
     const now = Date.now(), list = w.computers ?? [];
     const open = spendState.scriptsOpen ? ' open' : '';
     if (!list.length) return `<details class="limits scripts"${open}><summary>${esc(t('wake.title'))} ${scriptMark('warn')}</summary><p class="pop-note">${esc(t('wake.none'))}</p></details>`;
-    const up = c => scriptUp(c, now), current = c => scriptCurrent(w, c), statusOf = c => scriptStatus(w, c, now);
+    const up = c => scriptUp(c, now), current = c => scriptCurrent(w, c), statusOf = c => scriptLine(w, c, now);
     const hereName = hereComputer()?.name;
     // The agents each computer ran over the hour, day or week the chart's switch shows, by funnel.
     const span = SPANS[flowUnit] ? flowUnit : 'd', spanText = t('wake.span')[span];
@@ -2378,6 +2382,15 @@ export function mountDashboard(funnels, opts = {}) {
   spendBtn?.addEventListener('pointerdown', dropTip);
   // Stop or start a computer's wake script (its button in the scripts list): saved at once, the list
   // and the Spending button's dot redrawn; the script itself follows on its next check.
+  const redrawScripts = () => {
+    const block = pop.querySelector('details.scripts');
+    if (block && lastScripts) {
+      spendState.scriptsOpen = block.open;  // it stays open as it was
+      block.outerHTML = scriptsBlock(lastScripts);
+      pop.querySelector('details.scripts')?.addEventListener('toggle', ev => { spendState.scriptsOpen = ev.target.open; });
+    }
+    dropTip();
+  };
   pop.addEventListener('click', async e => {
     const kb = e.target.closest('.key-btn');
     if (kb) {
@@ -2385,10 +2398,8 @@ export function mountDashboard(funnels, opts = {}) {
       kb.disabled = true;
       try { await opts.askClaudeKey(kb.dataset.key); }
       catch (err) { console.error(err); kb.disabled = false; return; }
-      const c = lastScripts?.computers?.find(x => x.id === kb.dataset.key);
-      if (c) c.keyAsked = Date.now();
-      kb.dataset.tip = t('wake.keyAskedTip');
-      dropTip();
+      keyPressed.set(kb.dataset.key, Date.now());
+      redrawScripts();
       return;
     }
     const b = e.target.closest('.script-btn');
@@ -2399,13 +2410,7 @@ export function mountDashboard(funnels, opts = {}) {
     catch (err) { console.error(err); b.disabled = false; return; }
     const c = lastScripts?.computers?.find(x => x.id === b.dataset.key);
     if (c) c.stopped = stop;
-    const block = pop.querySelector('details.scripts');
-    if (block && lastScripts) {
-      spendState.scriptsOpen = block.open;  // it stays open as it was
-      block.outerHTML = scriptsBlock(lastScripts);
-      pop.querySelector('details.scripts')?.addEventListener('toggle', ev => { spendState.scriptsOpen = ev.target.open; });
-    }
-    dropTip();
+    redrawScripts();
     markScripts(lastScripts);
   });
   // The scripts' dot on the Spending button: now, and again with every new data (setFunnels).

@@ -45,8 +45,13 @@ function canRun(key: Row, ex: Row, now: number) {
   if (!inv) return false
   if (ex.app === 'antigravity' && !inv.running) return false
   if (ex.app === 'grok' && !inv.signed_in) return false
+  if (ex.app === 'claude' && signedOut(key)) return false
   return true
 }
+
+// Claude Code signed out there, as its script says with every check (claude_signed_out): nothing is given
+// to Claude on it until the person signs in, and then the waiting starts go at once.
+const signedOut = (key: Row | null | undefined) => Array.isArray(key?.problems) && key!.problems.some((p: Row) => p?.code === 'claude_signed_out')
 
 // The latest reading of each plan's quota: app|quota → { used (0-100), resets_at, session_used, session_resets_at }.
 function quotas(readings: Row[]) {
@@ -243,7 +248,7 @@ export async function dispatch(admin: any, user: string, key: Row) {
     admin.from('role_launch').select('*').eq('user_id', user),
     admin.from('role_executors').select('*').eq('user_id', user).order('position'),
     admin.from('role_launches').select('*').eq('user_id', user).is('ended_at', null),
-    admin.from('wake_keys').select('id, computer, last_used_at, inventory, created_at, stopped_at').eq('user_id', user),
+    admin.from('wake_keys').select('id, computer, last_used_at, inventory, created_at, stopped_at, problems').eq('user_id', user),
     // Each quota's newest reading (limit_latest). Not every reading of two days: they are ~2,100 from two
     // computers, a read returns 1,000, the oldest, and it chose by two-day-old figures.
     admin.from('limit_latest').select('app, quota, at, week_percent, week_resets_at, session_percent, session_resets_at').eq('user_id', user),
@@ -619,8 +624,12 @@ export async function launchDone(admin: any, user: string, id: string, ok: boole
     if (!ended?.length) return
     // One in a conversation isn't given to another executor (a new conversation): the role's next run reads it.
     if (chatApp(l.chat_url)) return
+    // One that Claude didn't start only because Claude Code is signed out there keeps Claude for its next
+    // try (signedOut holds it back meanwhile). Left out, the starts waiting on 21.12.2026 stayed so after the
+    // person had signed in, until each role's next time.
+    const { data: by } = l.app === 'claude' && l.claimed_by ? await admin.from('wake_keys').select('problems').eq('id', l.claimed_by).maybeSingle() : { data: null }
     await admin.from('role_launches').insert({ funnel_id: l.funnel_id, agent: l.agent, user_id: user, reason: l.reason, due_at: new Date().toISOString(),
-      chat_url: l.chat_url ?? null, chat_computer: l.chat_computer ?? null, skip_executors: skipAfter(l) })
+      chat_url: l.chat_url ?? null, chat_computer: l.chat_computer ?? null, skip_executors: signedOut(by) ? l.skip_executors ?? [] : skipAfter(l) })
   } else if (note) {
     await admin.from('role_launches').update({ note: note.slice(0, 300) }).eq('id', id)
   }

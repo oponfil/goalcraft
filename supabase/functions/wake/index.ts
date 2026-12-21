@@ -294,6 +294,14 @@ Deno.serve(async (req) => {
     }), ...grok.map((g) => ({ agent: g.agent, funnel_id: g.key, app: 'grok', session: g.session }))] })
   }
 
+  // The key button on the board (wake_keys.claude_key_asked_at): handed to the script once, then cleared,
+  // before the pass over the roles below, which takes about 9 seconds (21.12.2026: the sign-in began 23
+  // seconds after the press). The script's next check, 10 seconds on, does the rest.
+  if (params.has('claim') && owner.claude_key_asked_at) {
+    await admin.from('wake_keys').update({ claude_key_asked_at: null }).eq('id', owner.id)
+    if (now - Date.parse(owner.claude_key_asked_at) < 3600e3) return json({ wake: [], launches: [], script, claude_key: true })
+  }
+
   const [presence, messages, answers, wakes, replies] = await Promise.all([
     admin.from('presence').select('funnel_id, agent, state, next_run_at, chat_url, updated_at, funnels (key, title)')
       .eq('user_id', user).gte('updated_at', iso(now - 7 * 24 * 3600e3)),
@@ -356,10 +364,7 @@ Deno.serve(async (req) => {
     let launches: any[] = []
     try { launches = await dispatch(admin, user, { ...owner, computer: computer ?? owner.computer, last_used_at: iso(now), inventory: owner.inventory }) }
     catch (e) { console.error('dispatch failed:', (e as Error)?.message ?? e) }
-    // Get key on the board (wake_keys.claude_key_asked_at): handed to the script once, then cleared.
-    const askedKey = owner.claude_key_asked_at ? now - Date.parse(owner.claude_key_asked_at) < 3600e3 : false
-    if (owner.claude_key_asked_at) await admin.from('wake_keys').update({ claude_key_asked_at: null }).eq('id', owner.id)
-    return json({ wake: [...wake.values()], launches, script, ...(askedKey ? { claude_key: true } : {}) })
+    return json({ wake: [...wake.values()], launches, script })
   }
   // Scripts from before 18 November 2026: all is marked as listed.
   const all = [...wake.values()].map(w => ({ funnel_id: w.funnel_id, agent: w.agent, marks: w.marks }))
