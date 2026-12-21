@@ -17,7 +17,8 @@ be resumed in one conversation from outside.
     python3 goalcraft-wake.py once            one check, then exit (to try it)
     python3 goalcraft-wake.py usage           read and send the agents' token use now, and print it
     python3 goalcraft-wake.py limit           read and send the plans' limits now (Claude, Codex, Antigravity, Grok Bot, Kimi), and print them
-    python3 goalcraft-wake.py claude-key      get Claude Code's year-long key (`claude setup-token`) and keep it in ~/.goalcraft/claude-token
+    python3 goalcraft-wake.py claude-login    sign Claude Code in (`claude auth login`; about a month), as the board's key button does
+    python3 goalcraft-wake.py claude-key      get Claude Code's year-long key (`claude setup-token`) for when that sign-in has ended, kept in ~/.goalcraft/claude-token
     python3 goalcraft-wake.py run             the loop itself (what install starts)
     python3 goalcraft-wake.py version         print this script's version
     python3 goalcraft-wake.py listen <funnel_id> <agent>   wait in a Claude app chat for what wakes that agent (see below)
@@ -68,7 +69,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-18.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-21.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -476,6 +477,10 @@ def start_run(item, cmd, cwd):
     def go():
         started = time.time()
         try:
+            if item['app'] == 'claude' and not claude_runs():
+                log(f'skip {who}: {SIGN_IN_HINT}')
+                problem('claude_signed_out', 'error')
+                return
             out = subprocess.run(cmd, cwd=cwd, capture_output=True, encoding='utf-8', errors='replace',
                                  env=claude_env() if item['app'] == 'claude' else None,
                                  creationflags=NO_WINDOW)  # a woken agent works as long as it needs
@@ -586,6 +591,13 @@ AG_RETRY_AFTER = 30
 AG_RETRY_WITHIN = 30 * 60  # an error older than this: its run is over, its role's next start goes on
 AG_RETRIES = 3
 AG_NO_RETRY = re.compile(r'\b429\b|RESOURCE_EXHAUSTED|quota|PERMISSION_DENIED|UNAUTHENTICATED|\b40[13]\b', re.I)
+# The 400 mostly comes when Gemini writes a call that ends with an object of numbers, which report_counts
+# took until 21.12.2026: told only to go on, it writes the same call and fails again, and its run ends with
+# no report (8 of the supporters' search's 19 runs, 19-21.12.2026).
+AG_BAD_CALL = re.compile(r'INVALID_ARGUMENT|InvalidArgument')
+AG_COUNTS_HINT = (' If the call that failed was report_counts, don\'t send it the same way: write counts, active and fill_percent'
+                  ' each as one line of text, e.g. counts "found=718, sent=653", not as objects. If it fails again, leave'
+                  ' report_counts out, finish the run (your "last run" note) and call set_agent_state(sleep) with the counts in summary.')
 ag_retried = {}  # conversation → when it was told to go on (the last hour)
 
 
@@ -646,7 +658,8 @@ def antigravity_retry():
         if not model or not server:
             continue
         why = antigravity_message(server, cascade, 'Goalcraft: your last request to the model failed with a temporary error'
-                                  f' ({err[:120]}). Go on with this run from where you stopped; don\'t start it over.', model)
+                                  f' ({err[:120]}). Go on with this run from where you stopped; don\'t start it over.'
+                                  + (AG_COUNTS_HINT if AG_BAD_CALL.search(err) else ''), model)
         ag_retried[cascade] = tries + [now]
         log(f'antigravity: {who} stopped on an error, told to go on ({len(tries) + 1} of {AG_RETRIES}): {err[:150]}'
             + (f'; Antigravity did not take it: {why}' if why else ''))
@@ -871,14 +884,17 @@ def keychain(service):
     return None
 
 
-SIGN_IN_HINT = ('Claude Code is signed out on this computer, so its agents can\'t be woken and the Claude limit isn\'t read: '
-                'get its year-long key once with `python3 ~/.goalcraft/goalcraft-wake.py claude-key` (or run `claude auth login`, '
-                'which lasts about a month), in a terminal here (the Claude app\'s own sign-in doesn\'t count for it)')
+SIGN_IN_HINT = ('Claude Code is signed out on this computer, so its agents can\'t be started here: press the key button by this '
+                'computer on the board, or run `claude auth login` in a terminal here (it lasts about a month; '
+                'the Claude app\'s own sign-in doesn\'t count for it)')
 renewed_at = 0  # when Claude Code was last asked to renew its sign-in
-# Claude Code's year-long key (`claude setup-token`, which `claude-key` runs), when there is one. Its sign-in
-# (`claude auth login`) lasts about a month and can't be renewed after that ("this login reached its time
-# limit": the PC, 17.12.2026, 17 starts failed); the key lasts a year. Claude Code takes it from
-# CLAUDE_CODE_OAUTH_TOKEN before its sign-in, so every run the script starts gets it.
+# Claude Code's year-long key (`claude setup-token`, which `claude-key` runs), when there is one: only for
+# when its sign-in (`claude auth login`, about a month) has ended. With the key Claude Code doesn't load the
+# account's claude.ai connectors (its docs: "It can't … fetch claude.ai connectors"), and that is how the
+# agents reach Goalcraft, Basic Memory, Gmail and Sheets. From 18 to 21.12.2026 every run got the key
+# before a sign-in that still worked, and all 88 starts on Claude on the PC ended in seconds with no
+# Goalcraft. So the sign-in goes first; with the key alone only the limit is read, and agents are started
+# only where Goalcraft is added to Claude Code itself (goalcraft_added).
 CLAUDE_KEY = DIR / 'claude-token'
 KEY_TOKEN = re.compile(r'sk-ant-oat\d{2}-[A-Za-z0-9_\-]{60,}')
 
@@ -891,10 +907,43 @@ def claude_key():
         return None
 
 
+def claude_status():
+    """What `claude auth status` says of Claude Code's own sign-in here, the key left out ({} when it can't
+    be asked). It only reads it, costs nothing, and on a Mac asks for nothing in the keychain."""
+    claude = find_claude()
+    if not claude:
+        return {}
+    env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_CODE_OAUTH_TOKEN'}
+    try:
+        r = subprocess.run([claude, 'auth', 'status'], env=env, capture_output=True, encoding='utf-8', errors='replace',
+                           timeout=60, cwd=str(HOME), stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        said = json.loads(r.stdout)
+        return said if isinstance(said, dict) else {}
+    except Exception:
+        return {}
+
+
+def goalcraft_added():
+    """Whether Goalcraft is added to Claude Code itself for every folder (`claude mcp add --scope user`):
+    such a server loads with the key too, unlike claude.ai's connectors."""
+    try:
+        servers = json.loads((HOME / '.claude.json').read_text(encoding='utf-8')).get('mcpServers') or {}
+        return any('goalcraft.ai/mcp' in str(v.get('url') or '') for v in servers.values() if isinstance(v, dict))
+    except Exception:
+        return False
+
+
 def claude_env():
-    """The environment Claude Code runs with here: the key in it where there is one, else as it is."""
+    """The environment Claude Code runs with here: as it is while its sign-in works, else with the key in
+    it, where there is one."""
     k = claude_key()
-    return {**os.environ, 'CLAUDE_CODE_OAUTH_TOKEN': k} if k else None
+    return {**os.environ, 'CLAUDE_CODE_OAUTH_TOKEN': k} if k and claude_status().get('loggedIn') is False else None
+
+
+def claude_runs():
+    """Whether an agent started here with Claude Code reaches Goalcraft: Claude Code is signed in, or it has
+    the key and Goalcraft's server of its own. When its status can't be asked, the start itself shows it."""
+    return claude_status().get('loggedIn') is not False or bool(claude_key() and goalcraft_added())
 
 
 # A terminal's control sequences: CSI (with its private markers ? < > =), OSC, and the short ESC ones.
@@ -974,26 +1023,24 @@ def screen_of(raw):
     return [''.join(row).rstrip() for row in rows]
 
 
-def get_claude_key():
-    """Run `claude setup-token` and keep the year-long key it gives in CLAUDE_KEY, never printing it (long
-    code-like pieces of what it shows are hidden). It opens the browser on claude.ai: where that is signed
-    in, it is done in seconds (the PC and the Mac, 18.12.2026). It wants a terminal, so it runs in a
-    pseudo-terminal: pty on macOS and Linux, pywinpty on Windows (installed here the first time). The key
-    is read from the screen as a terminal shows it (screen_of). None when it worked, else why not, with
-    the last lines it showed (hidden as above): under launchd or the Windows task nothing is printed."""
+def claude_in_terminal(args, found):
+    """Run Claude Code in a pseudo-terminal, which its sign-in commands want: pty on macOS and Linux,
+    pywinpty on Windows (installed here the first time). Until found(what it shows, line by line) gives
+    something, it ends or 10 minutes pass. Returns what was found, its last lines with long code-like
+    pieces hidden (under launchd or the Windows task nothing is printed), and why it couldn't run."""
     claude = find_claude()
     if not claude:
-        return 'claude command not found'
+        return None, '', 'claude command not found'
     hide = lambda line: re.sub(r'[A-Za-z0-9_\-]{16,}', '…', line)
     if WINDOWS:
         try:
             from winpty import PtyProcess
         except ImportError:
-            # Installed once, the first time a key is asked for here (the person asked for it).
+            # Installed once, the first time a sign-in is asked for here (the person asked for it).
             py = pathlib.Path(sys.executable).with_name('python.exe')
             r = subprocess.run([str(py) if py.exists() else sys.executable, '-m', 'pip', 'install', '--user', '-q', 'pywinpty'],
                                capture_output=True, encoding='utf-8', errors='replace', timeout=600, creationflags=NO_WINDOW)
-            log(f'claude-key: installed pywinpty (exit {r.returncode})' if not r.returncode else f'claude-key: pip install pywinpty: {r.stderr.strip()[-300:]}')
+            log(f'claude: installed pywinpty (exit {r.returncode})' if not r.returncode else f'claude: pip install pywinpty: {r.stderr.strip()[-300:]}')
             try:
                 import site, importlib
                 importlib.invalidate_caches()
@@ -1001,20 +1048,19 @@ def get_claude_key():
                     sys.path.append(site.getusersitepackages())
                 from winpty import PtyProcess
             except ImportError:
-                return 'it needs pywinpty on Windows, and installing it failed: run `pip install pywinpty` and try again'
-        p = PtyProcess.spawn([claude, 'setup-token'], dimensions=(50, 400))  # wide: the key on one line
+                return None, '', 'it needs pywinpty on Windows, and installing it failed: run `pip install pywinpty` and try again'
+        p = PtyProcess.spawn([claude, *args], dimensions=(50, 400))  # wide: a key on one line
         read, alive, stop = (lambda: p.read(4096)), p.isalive, (lambda: p.terminate(force=True))
     else:
         import codecs, fcntl, pty, select, struct, termios
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 400, 0, 0))
-        p = subprocess.Popen([claude, 'setup-token'], stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True)
+        p = subprocess.Popen([claude, *args], stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True)
         os.close(slave)
         text = codecs.getincrementaldecoder('utf-8')('replace')  # a character split between two reads stays whole
         read = lambda: text.decode(os.read(master, 4096)) if select.select([master], [], [], 1)[0] else ''
         alive, stop = (lambda: p.poll() is None), p.kill
-    raw, link, deadline = '', None, time.time() + 600
-    found = lambda: next((m for m in map(KEY_TOKEN.search, screen_of(raw)) if m), None)
+    raw, link, got, deadline = '', None, None, time.time() + 600
     try:
         while time.time() < deadline:
             try:
@@ -1032,23 +1078,43 @@ def get_claude_key():
             if m and not link:
                 link = m.group(0)
                 print(f'If the browser didn\'t open, open: {link}', flush=True)
-            if found():
+            got = found(screen_of(raw))
+            if got:
                 break
     finally:
         try:
             stop()
         except Exception:
             pass
-    m = found()
-    if not m:
-        said = [hide(line.strip()) for line in screen_of(raw) if line.strip() and not line.strip().startswith('https://')]
-        log('claude-key: no key came; it showed: ' + ' | '.join(said[-6:]))
-        return 'no key came; it showed: ' + ' | '.join(said[-3:])[-200:]
-    CLAUDE_KEY.write_text(m.group(0), encoding='utf-8')
+    said = [hide(line.strip()) for line in screen_of(raw) if line.strip() and not line.strip().startswith('https://')]
+    return got or found(screen_of(raw)), ' | '.join(said[-6:]), None
+
+
+def get_claude_key():
+    """Run `claude setup-token` and keep the year-long key it gives in CLAUDE_KEY, never printing it. It
+    opens the browser on claude.ai: where that is signed in, it is done in seconds (the PC and the Mac,
+    18.12.2026). The key is read from the screen as a terminal shows it (screen_of). None when it worked,
+    else why not."""
+    k, said, err = claude_in_terminal(['setup-token'], lambda lines: next((m.group(0) for m in map(KEY_TOKEN.search, lines) if m), None))
+    if err:
+        return err
+    if not k:
+        log(f'claude-key: no key came; it showed: {said}')
+        return f'no key came; it showed: {said[-200:]}'
+    CLAUDE_KEY.write_text(k, encoding='utf-8')
     if not WINDOWS:
         os.chmod(CLAUDE_KEY, 0o600)
     log(f'claude-key: Claude Code\'s year-long key is kept in {CLAUDE_KEY}')
-    return None
+
+
+def claude_login():
+    """Sign Claude Code in as `claude auth login` does: the browser opens claude.ai on this computer, and
+    the person confirms there if it asks. None when it is signed in after it, else why not."""
+    _, said, err = claude_in_terminal(['auth', 'login'], lambda lines: None)
+    if err or claude_status().get('loggedIn'):
+        return err
+    log(f'claude: still signed out after `claude auth login`; it showed: {said}')
+    return f'still signed out; it showed: {said[-200:]}'
 
 
 def claude_sign_in():
@@ -1105,47 +1171,47 @@ def claude_token():
     return None
 
 
-KEY_DAYS = 365  # what `claude setup-token` says its key lasts ("valid for 1 year")
-KEY_WARN_DAYS = 14  # the board warns this long before it ends
-key_getting = False  # a Get key from the board under way
+KEY_WARN_DAYS = 3  # the board warns this long before the sign-in ends
+key_getting = False  # a sign-in from the board under way
 
 
 def claude_key_state():
-    """For the board (the inventory's claude): whether this computer has the key, and until when it lasts,
-    counted from when it was kept here; claude_key_expiring in its last KEY_WARN_DAYS."""
-    if not claude_key():
-        problem('claude_key_expiring')
-        return {'key': False}
-    until = CLAUDE_KEY.stat().st_mtime + KEY_DAYS * 86400
-    if until - time.time() < KEY_WARN_DAYS * 86400:
+    """For the board (the inventory's claude): whether agents started here with Claude Code reach Goalcraft
+    (claude_runs), and until when its sign-in lasts; claude_key_expiring in its last KEY_WARN_DAYS (a
+    sign-in lasts about a month whatever is done, and only a new one follows it)."""
+    status, runs = claude_status(), claude_runs()
+    if not runs:
+        problem('claude_signed_out', 'error')
+    until = (claude_sign_in().get('refreshTokenExpiresAt') or 0) / 1000 if status.get('loggedIn') else 0
+    if until and until - time.time() < KEY_WARN_DAYS * 86400:
         problem('claude_key_expiring', 'warning', why=time.strftime('%Y-%m-%d', time.localtime(until)))
     else:
         problem('claude_key_expiring')
-    return {'key': True, 'key_until': iso(until)}
+    return {'key': runs, **({'key_until': iso(until)} if until else {})}
 
 
 def key_from_board(key):
-    """Get key by this computer on the board: get_claude_key here, as `claude-key` in a terminal does (the
-    browser opens claude.ai on this computer; where it is signed in, nobody needs to be there), then say
-    how it went: the board learns of the key at once (the inventory) and the limit is read again with it;
-    or claude_key_failed, with why."""
+    """The key button by this computer on the board: sign Claude Code in (claude_login), then say how it
+    went: the board learns of it at once (the inventory) and the limit is read again; or
+    claude_key_failed, with why."""
     global key_getting
     if key_getting:
         return
     key_getting = True
     try:
-        log('claude-key: asked from the board')
+        log('claude: a sign-in asked from the board')
         problem('claude_key_failed')
-        err = get_claude_key()
+        err = claude_login()
         if err:
-            log(f'claude-key: {err}')
+            log(f'claude: {err}')
             problem('claude_key_failed', 'error', why=err)
             return
+        log('claude: signed in')
         problem('claude_signed_out')
         send_inventory(key)
         limit_next_after(0)
     except Exception as e:
-        log(f'claude-key: {type(e).__name__}: {e}')
+        log(f'claude: the sign-in: {type(e).__name__}: {e}')
         problem('claude_key_failed', 'error', why=f'{type(e).__name__}: {e}')
     finally:
         key_getting = False
@@ -1216,7 +1282,12 @@ def report_limit(key, show=False):
                 log(f'limit: {SIGN_IN_HINT}')  # once, not with every reading
             problem('claude_signed_out', 'error')
         return 'signed out'  # nothing to try again soon: at the next reading
-    problem('claude_signed_out')
+    if token or claude_runs():
+        problem('claude_signed_out')
+    else:  # the key reads the limit, but agents don't reach Goalcraft with it
+        if 'claude_signed_out' not in problems:
+            log(f'limit: read with the key; {SIGN_IN_HINT}')
+        problem('claude_signed_out', 'error')
     week, session = u.get('seven_day') or {}, u.get('five_hour') or {}
     # The percent to a tenth (utilization_precise, 17.4) where the answer has it: utilization is that
     # rounded up to a whole one (18), and at a few percent into the week that's a fifth off the $ rate.
@@ -2522,6 +2593,9 @@ def launch_command(l):
         claude = find_claude()
         if not claude:
             return None, 'claude command not found'
+        if not claude_runs():
+            problem('claude_signed_out', 'error')
+            return None, 'Claude Code is signed out on this computer: ' + ('with its key alone the claude.ai connectors (Goalcraft…) don\'t load' if claude_key() else 'claude auth login')
         # --chrome: Claude in Chrome, which a run from the command line has only when asked for (roles that
         # apply, answer on hh.ru or send mail through the person's Chrome need it).
         cmd = [claude, '-p', '--chrome'] + (['--resume', l['session']] if l.get('resumed') else ['--session-id', l['session']])
@@ -3274,9 +3348,13 @@ if __name__ == '__main__':
         print('Grok Bot: sent' if report_grok_limit(key, show=True) else 'Grok Bot: not signed in here or failed')
         print('Kimi: sent' if report_kimi_limit(key, show=True) else 'Kimi: not signed in here or failed')
         print('Codex: sent' if report_codex_limit(key, show=True) else 'Codex: no limit logged here')
+    elif cmd == 'claude-login':
+        err = claude_login()
+        print('Claude Code: signed in' if not err else f'Claude Code: {err}')
+        sys.exit(1 if err else 0)
     elif cmd == 'claude-key':
         err = get_claude_key()
-        print(f'Claude Code: its year-long key is kept in {CLAUDE_KEY}; the agents woken here and the Claude limit use it'
+        print(f'Claude Code: its year-long key is kept in {CLAUDE_KEY}; it is used once Claude Code\'s sign-in has ended'
               if not err else f'Claude Code: {err}')
         sys.exit(1 if err else 0)
     elif cmd == 'once':

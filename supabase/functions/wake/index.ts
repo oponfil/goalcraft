@@ -18,7 +18,7 @@
 //                          the Claude app (begun at began), though it hasn't said so; { launch_done: id, ran: true }: that
 //                          run ended (done, the role sleeps); { inventory: { app: { models, running?, signed_in? } } } → { saved }
 //   Get key on the board (wake_keys.claude_key_asked_at, within the hour): GET /wake?claim=1 → { …, claude_key: true }
-//                          once: the script gets Claude Code's year-long key (`claude setup-token`; scripts from 2026-12-18.1 on)
+//                          once: the script signs Claude Code in (`claude auth login`; scripts 2026-12-18.1 and .2 got its year-long key)
 //   Stopped from the board (wake_keys.stopped_at): GET /wake?claim=1 → { wake: [], launches: [], stopped: true, script }:
 //                          the script only asks again every minute until it is started; claims are refused
 //   GET /wake?agents=1   → { agents: [{ agent, funnel_id, app, session }] }: the agents on this computer whose

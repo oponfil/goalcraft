@@ -54,7 +54,7 @@ Pause: when the person asks you to stop for a while, or your plan's limit has ru
 Roles Goalcraft starts: Goalcraft can start a role (your agent name in a funnel) itself, through the person's wake script, on the subscriptions they have (Claude, Codex, Google Antigravity, Grok Bot), one run at a time: a start on the schedule in a new conversation (unless its executor keeps one), an answer to your question in the conversation you asked it in, a message in your own (set_launch; list_funnels shows a started role's launch settings). Such a run begins with a short note saying who you are and where your instructions are: follow it, and at the end write what the run did into your instructions' last-run block and set_agent_state(sleep). With a schedule you need no next_run_at: Goalcraft starts you on it.
 Supervisor: one agent per funnel may stand over the whole funnel instead of working a zone, on the platform at its top: the person's own agent that checks the funnel, finds the bottleneck and answers their questions about it. It takes the place with set_agent_state(zone "supervisor") and names itself after its funnel in the person's language (name, e.g. "Супервайзер поиска работы", "Job Search supervisor"), and follows the same heartbeat, questions and sleep. It adds no items; instead each run ends with what it found: status (ok, bottleneck, recommendation) and summary (one short line), given once, with its last set_agent_state of the run (sleep, ask or pause; not with work, which it sends alone while it works), shown by it on the dashboard as the run's result and kept in its run history. When it needs the person, it asks as every agent does: state ask with a question. It also keeps an eye on the person's tasks for the funnel (set_tasks), most urgent first, without what is done or no longer matters.
 The person's tasks: the things only the person can do for a funnel (take a test task, fill in a form, answer a recruiter), shown to them on the dashboard. Every agent of the funnel, supervisor or worker, sees the same list (list_funnels tasks) and changes it the same way with set_tasks: adds a task when the person asks or when there is something only they can do, marks what is done, keeps the order. What an agent can't go on without is a question, not a task: never both. The place holds one agent; if your name already works a zone of this funnel, take another name for this place (supervisor).
-Messages: the person can write to you from your card on the dashboard at any time, not only answer your questions, and any agent of a funnel can write to any other agent of the same funnel, the supervisor or a worker (send_message): a worker asks the supervisor or tells the next stage's agent what it handed over, the supervisor gives a worker a task. Only within one funnel. On every run, after set_agent_state(work), call get_messages with your agent name (its answer to set_agent_state also says how many wait for you: new_messages); read them, do what they ask, and reply to each in one short line with reply(message_id). The person may run a script that wakes your conversation when a message or an answer comes, or when you missed your run: then you get a short note to check Goalcraft; do so as above. An agent on the person's own computer (Claude Code, Codex; macOS or Windows) may offer to set that script up there: with the person's OK it calls create_wake_key and runs the install command it returns for that system. Each computer the agents work on needs its own (it wakes only the agents whose conversation is on it); list_funnels shows them as wake_script.computers. The script updates itself. When a supervisor sees a computer with update_needed (an old script), running false for one that was set up, or problems (an error above all: claude_signed_out means the person presses the key button by that computer in the scripts list on the board, or runs python3 ~/.goalcraft/goalcraft-wake.py claude-key in a terminal there (a key for a year)), it tells the person once (not on every run): on that computer it asks whether to update and, on yes, runs its update command; elsewhere it adds a task for them (set_tasks) with that command.
+Messages: the person can write to you from your card on the dashboard at any time, not only answer your questions, and any agent of a funnel can write to any other agent of the same funnel, the supervisor or a worker (send_message): a worker asks the supervisor or tells the next stage's agent what it handed over, the supervisor gives a worker a task. Only within one funnel. On every run, after set_agent_state(work), call get_messages with your agent name (its answer to set_agent_state also says how many wait for you: new_messages); read them, do what they ask, and reply to each in one short line with reply(message_id). The person may run a script that wakes your conversation when a message or an answer comes, or when you missed your run: then you get a short note to check Goalcraft; do so as above. An agent on the person's own computer (Claude Code, Codex; macOS or Windows) may offer to set that script up there: with the person's OK it calls create_wake_key and runs the install command it returns for that system. Each computer the agents work on needs its own (it wakes only the agents whose conversation is on it); list_funnels shows them as wake_script.computers. The script updates itself. When a supervisor sees a computer with update_needed (an old script), running false for one that was set up, or problems (an error above all: claude_signed_out means the person presses the key button by that computer in the scripts list on the board, or runs claude auth login in a terminal there), it tells the person once (not on every run): on that computer it asks whether to update and, on yes, runs its update command; elsewhere it adds a task for them (set_tasks) with that command.
 Your name: the dashboard and emails show you by your model's name (Claude, ChatGPT…) unless you give your own short name with set_agent_state(name); give one when the person asks you to rename yourself.
 Pace: one setting for all of the person's agents, apart from each role's schedule: how much faster or slower than their schedules the roles Goalcraft starts run, ×1/16, ×1/8, ×1/4, ×1/2, ×1 (as set), ×2, ×4, ×8 or ×16 (list_funnels pace). Slower, a role runs on every 2nd, 4th, 8th, 16th of its schedule's times; faster, each step of its schedule is split in 2, 4, 8, 16 (not a night or a weekend, a step over twice as long as the one next to it); without a schedule, the next_run_at its agent names is that many times further or nearer. The person sets it on the dashboard (Limits, where they see how the quotas would go at it); any agent may set it too (set_pace), with a reason, say a plan's quota runs out before it resets or much of it would go unused: it changes every funnel's pace, so do it only for such a reason, and tell the person in your status.
 Delete a funnel (delete_funnel) only when the person asks for it.
@@ -67,6 +67,32 @@ Link to the list: whenever the funnel's items are kept in a table or list that o
 // version of the tools) is an error that sends the agent back to the current descriptions.
 const BAD_REQUEST = 'Invalid request: it has fields this tool does not take. The tools may have changed since you loaded them: read the current tool descriptions and server instructions, then send the request again in that form.'
 const req = <T extends z.ZodRawShape>(shape: T) => z.strictObject(shape, { error: BAD_REQUEST })
+
+// Numbers by stage are taken as one line of text ("found=718, sent=653"), not as an object. Gemini in
+// Antigravity often fails to write a call that ends with an object of numbers in it: its request ends on
+// HTTP 400 "Request contains an invalid argument", again and again, and the run is left without its
+// report (6-21.12.2026: 284 of 872 report_counts calls with objects, none of the 13 with text or plain
+// values, next to none of the other tools' calls). An object or JSON is still taken, from agents that
+// know the tool as it was.
+const byStage = (what: string) => z.preprocess(v => v !== null && typeof v === 'object' ? JSON.stringify(v) : v, z.string().max(2000)).describe(what)
+function stageNumbers(field: string, line: string | undefined, { int = false, max = Number.MAX_SAFE_INTEGER, clear = true } = {}): Record<string, number | null> {
+  const out: Record<string, number | null> = {}
+  let pairs: [string, unknown][] | null = null
+  try {
+    const j = JSON.parse(line || '{}')
+    if (j !== null && typeof j === 'object' && !Array.isArray(j)) pairs = Object.entries(j)
+  } catch { /* not JSON: a line */ }
+  pairs ??= line!.replace(/[{}"'`]/g, '').split(/[,;\n]/).filter(p => p.trim()).map(p => {
+    const m = /^\s*([a-z0-9][a-z0-9_-]*)\s*[=:]\s*(\S+)\s*$/i.exec(p)
+    return m ? [m[1], m[2] === 'null' ? null : Number(m[2].replace(/%$/, ''))] : [p.trim(), NaN]
+  })
+  for (const [key, v] of pairs) {
+    const ok = v === null ? clear : typeof v === 'number' && v >= 0 && v <= max && (!int || Number.isInteger(v))
+    if (!ok) fail(`${field}: can't read "${key}". Write one line, stage_key=number, separated by commas, e.g. "found=718, sent=653"`)
+    out[key] = v as number | null
+  }
+  return out
+}
 
 const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v, null, 1) }] })
 const fail = (msg: string) => { throw new Error(msg) }
@@ -322,26 +348,28 @@ function server(db: Db, caller: Caller) {
       'The dashboard takes the conversion between stages from these counts (next stage ÷ this one; 30% while one of them is 0), so keep them cumulative. ' +
       'Also give active: how many of a stage\'s items are open now, still waiting to go on (not moved on to the next stage, not refused or gone quiet for good); the dashboard shows it under the count. ' +
       'The dashboard computes flows and tank fill from these reports (automatic). Optionally set them yourself (manual): ' +
-      'fill_percent and flow_per_day per stage; null switches that one back to automatic.',
+      'fill_percent and flow_per_day per stage; null switches that one back to automatic. ' +
+      'Numbers by stage are written as one line of text, not an object: counts "found=718, sent=653".',
     inputSchema: req({
       funnel_id: funnelId,
-      counts: z.record(z.string(), z.number().int().nonnegative()).default({}).describe('{ stage_key: count }, cumulative: every item that ever reached the stage'),
-      active: z.record(z.string(), z.number().int().nonnegative().nullable()).optional()
-        .describe('Open items, { stage_key: n }: of the items that reached the stage, how many are still there and may go on to the next one (waiting for an answer, in talks), not moved on and not dropped (refused, no answer for good). Count them in your list as you count the stage. null clears it'),
+      counts: byStage('One line, stage_key=count separated by commas, e.g. "found=718, sent=653": cumulative, every item that ever reached the stage').default(''),
+      active: byStage('Open items, one line as in counts, e.g. "found=62, sent=504": of the items that reached the stage, how many are still there and may go on to the next one (waiting for an answer, in talks), not moved on and not dropped (refused, no answer for good). Count them in your list as you count the stage. stage_key=null clears it').optional(),
       results: z.number().int().nonnegative().optional().describe('Results so far'),
       result_titles: z.array(z.union([resultTitle, z.literal('')])).max(1000).optional()
         .describe('What each result so far is, in order, a few words each (the company of an offer, the startup, the video…; "" for one you don\'t know); replaces the list. Use it to name results added before. No emails or phone numbers'),
-      fill_percent: z.record(z.string(), z.number().min(0).max(100).nullable()).optional()
-        .describe('Manual tank fill, { stage_key: 0-100 }: how much of what this stage needs for the whole goal is there. null = automatic'),
-      flow_per_day: z.record(z.string(), z.number().min(0).max(1e9).nullable()).optional()
-        .describe('Manual flow, the "+N/d" written on a tank: { stage_key: items added to that stage per day }, and "results" for results per day. Give it when you know the real daily rate better than the count history shows (e.g. right after you start reporting). null = automatic: the average daily growth over the last 7 days of your count reports'),
+      fill_percent: byStage('Manual tank fill, one line as in counts, each 0-100, e.g. "found=23.5": how much of what this stage needs for the whole goal is there. stage_key=null: automatic').optional(),
+      flow_per_day: byStage('Manual flow, the "+N/d" written on a tank, one line as in counts: items added to that stage per day, and results=N for results per day. Give it when you know the real daily rate better than the count history shows (e.g. right after you start reporting). stage_key=null: automatic, the average daily growth over the last 7 days of your count reports').optional(),
       source_url: z.string().url().regex(/^https?:\/\//).nullable().optional()
         .describe('Link to the table or list with this funnel\'s items: give it whenever it opens by a URL (Google Sheet, Notion…); null removes it'),
       guide_url: z.string().url().regex(/^https?:\/\//).nullable().optional()
         .describe('Link to the funnel\'s guide document (see upsert_funnel); null removes it'),
     }),
     annotations: { title: 'Report counts', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-  }, async ({ funnel_id, counts, active, results, result_titles, fill_percent, flow_per_day, source_url, guide_url }) => {
+  }, async ({ funnel_id, results, result_titles, source_url, guide_url, ...lines }) => {
+    const counts = stageNumbers('counts', lines.counts, { int: true, clear: false }) as Record<string, number>
+    const active = lines.active === undefined ? undefined : stageNumbers('active', lines.active, { int: true })
+    const fill_percent = lines.fill_percent === undefined ? undefined : stageNumbers('fill_percent', lines.fill_percent, { max: 100 })
+    const flow_per_day = lines.flow_per_day === undefined ? undefined : stageNumbers('flow_per_day', lines.flow_per_day, { max: 1e9 })
     const f = await funnelRow(db, funnel_id)
     const stages = check(await db.from('stages').select('key, position').eq('funnel_id', f.id).order('position')) as { key: string, position: number }[]
     const known = stages.map(s => s.key)

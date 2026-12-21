@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=40fe12c0';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=40fe12c0';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=40fe12c0';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=40fe12c0';
-import { runsIn, runStart } from './runs.js?v=40fe12c0';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=44e4c42b';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=44e4c42b';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=44e4c42b';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=44e4c42b';
+import { runsIn, runStart } from './runs.js?v=44e4c42b';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -130,7 +130,7 @@ const STARTABLE = new Set(['claude', 'codex', 'antigravity:gemini', 'antigravity
 // How far a quota is to be used, where the person set nothing (as the orchestrator's GOAL): plan, what
 // roles choosing evenly spread their runs up to; stop, at which no new run starts on it.
 const GOAL = { plan: 90, stop: 95 };
-const PLAN_PRICES_CHECKED = '2026-12-18';
+const PLAN_PRICES_CHECKED = '2026-12-21';
 const PLAN_PRICES = {
   claude: { Pro: 20, Max: 100, Ultra: 200, 'Max 5×': ['Max', 100], 'Max 20×': ['Ultra', 200] },
   codex: { Plus: 20, Pro: ['Pro', 100, true] },
@@ -1021,8 +1021,9 @@ export function mountDashboard(funnels, opts = {}) {
   const START_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>';
   const scriptBtn = c => !opts.stopWakeScript || !c.id ? '<span></span>'
     : `<button type="button" class="script-btn" data-key="${esc(c.id)}" data-stop="${c.stopped ? 0 : 1}" data-tip="${esc(t(c.stopped ? 'wake.startTip' : 'wake.stopTip'))}" aria-label="${esc(t(c.stopped ? 'wake.start' : 'wake.stop'))}">${c.stopped ? START_ICON : STOP_ICON}</button>`;
-  // Get key: Claude Code's year-long key for a computer's script, shown where it has Claude Code and the
-  // key is missing, turned down, failed or about to end (live board, scripts from 2026-12-18.1 on). Greyed
+  // Sign Claude Code in on a computer, through its script: shown where it has Claude Code and that is signed
+  // out, failed to sign in or about to be signed out (live board, scripts from 2026-12-18.1 on, which got a
+  // year-long key instead: with it Claude Code loads no claude.ai connectors, see the wake script). Greyed
   // out while an ask waits for the script (an hour at most).
   const KEY_CODES = new Set(['claude_signed_out', 'claude_key_failed', 'claude_key_expiring']);
   const KEY_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg>';
