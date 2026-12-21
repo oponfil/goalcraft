@@ -69,7 +69,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-21.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-21.3'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -455,13 +455,13 @@ def prepare(item):
                 log(f'handed {who_of(item)} to its wait in the Claude app')
             return hand, None, True
     if item['app'] == 'antigravity':
-        cascade, model = antigravity_conversation(item)
-        if not cascade:
+        found = antigravity_conversations(item)
+        if not found:
             return None, 'its Antigravity conversation is not on this computer', False
-        server = antigravity_server()
-        if not server or not model:
-            return None, 'Antigravity is not running' if not server else 'no model found in its Antigravity conversation', True
-        return (lambda: antigravity_send(item, cascade, model, server)), None, True
+        hub = antigravity_hub()
+        if not hub or not hub.get('http'):
+            return None, 'Antigravity is not running (or older than 2.34)', True
+        return (lambda: antigravity_send(item, pathlib.Path(found[-1]).stem, hub)), None, True
     if item['session'] in running:
         return None, None, True
     made, err, here = (claude_command if item['app'] == 'claude' else codex_command)(item)
@@ -533,24 +533,11 @@ def antigravity_conversations(item, since=0):
     return [f for _, f in sorted(found) if antigravity_owner(f) == (item['agent'], item['funnel_id'])]
 
 
-def antigravity_conversation(item):
-    """The Antigravity conversation of a Gemini agent (its latest), with the model its last call used."""
-    found = antigravity_conversations(item)
-    if not found:
-        return None, None
-    f = found[-1]
-    calls = antigravity_calls(f, facts=True)
-    model = calls[-1][3].get('model_enum') if calls else None
-    return pathlib.Path(f).stem, model
-
-
-def antigravity_send(item, cascade, model, server):
-    """Wake a Gemini agent in Google Antigravity: the note goes into its conversation as the person's
-    message, through Antigravity's own server on this computer, with the model the agent works with
-    (without one Antigravity only files the message and doesn't run the agent)."""
-    import ssl
+def antigravity_send(item, cascade, hub):
+    """Wake a Gemini agent in Google Antigravity: the note goes into its conversation by Antigravity's own
+    command (agentapi), and the agent goes on there with the model the conversation has."""
     who = who_of(item)
-    err = antigravity_message(server, cascade, note(item), model)
+    err = antigravity_message(hub, cascade, note(item))
     if not err:
         log(f'woke {who} in Antigravity')
         problem('wake_failed', agent=item['agent'])
@@ -559,25 +546,27 @@ def antigravity_send(item, cascade, model, server):
     problem('wake_failed', 'warning', item['agent'], f'Antigravity did not take the note: {err}')
 
 
-def antigravity_message(server, cascade, text, model):
-    """A message into an Antigravity conversation, as the person writing there, through its own server on
-    this computer: None once it took it, else why not. Without a model Antigravity only files it."""
-    import ssl
-    body = {'cascadeId': cascade, 'items': [{'text': text}],
-            'cascadeConfig': {'plannerConfig': {'requestedModel': {'model': model}}}}
-    ctx = ssl.create_default_context()
-    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # its own certificate, on 127.0.0.1
-    err = None
-    for url in server['urls']:
-        req = urllib.request.Request(f'{url}/exa.language_server_pb.LanguageServerService/SendUserCascadeMessage',
-                                     data=json.dumps(body).encode(), method='POST', headers={
-                                         'Content-Type': 'application/json', 'Connect-Protocol-Version': '1', 'X-Codeium-Csrf-Token': server['token']})
-        try:
-            with urllib.request.urlopen(req, timeout=30, context=ctx):
-                return None
-        except Exception as e:
-            err = e
-    return str(err)
+def antigravity_message(hub, cascade, text):
+    """A message into an Antigravity conversation by its own command, `agentapi send-message`, as a start
+    that goes on in its conversation is sent: None once it took it, else why not. The conversation's model
+    answers it. It comes as a system message there: as the person's (--as-user) agentapi takes it only from
+    Antigravity's own automations (2.42, tried 21.12.2026). Until 2026-12-21.3 it went through the app
+    server's internal SendUserCascadeMessage."""
+    api = agentapi_command()
+    if not api:
+        return 'Antigravity is not installed here'
+    try:
+        r = subprocess.run(api + ['send-message', cascade, text], env=agentapi_env(hub), capture_output=True, encoding='utf-8',
+                           errors='replace', timeout=60, cwd=str(HOME), stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+    except Exception as e:
+        return f'{type(e).__name__}: {e}'
+    try:
+        err = json.loads(r.stdout).get('error')
+    except Exception:
+        err = None
+    if err or r.returncode:
+        return str(err or r.stderr.strip()[-200:] or f'exit {r.returncode}')
+    return None
 
 
 # Antigravity's Retry, pressed for the person. A model request fails now and then (Gemini answers HTTP 400
@@ -625,7 +614,7 @@ def antigravity_failed(f):
 
 def antigravity_retry():
     """Tell the conversations of Goalcraft's agents whose run stopped on a model error to go on."""
-    server = None
+    hub = None
     now = time.time()
     for c in list(ag_retried):
         ag_retried[c] = [t for t in ag_retried[c] if now - t < 3600]
@@ -652,14 +641,12 @@ def antigravity_retry():
                 ag_retried[cascade + ':left'] = [now]
                 log(f'antigravity: {who} stopped on an error, left as it is ({len(tries)} tries): {err[:150]}')
             continue
-        calls = antigravity_calls(f, facts=True)
-        model = calls[-1][3].get('model_enum') if calls else None
-        server = server or antigravity_server()  # only when there is one to tell: on Windows it may ask PowerShell
-        if not model or not server:
+        hub = hub or antigravity_hub()
+        if not hub or not hub.get('http'):
             continue
-        why = antigravity_message(server, cascade, 'Goalcraft: your last request to the model failed with a temporary error'
+        why = antigravity_message(hub, cascade, 'Goalcraft: your last request to the model failed with a temporary error'
                                   f' ({err[:120]}). Go on with this run from where you stopped; don\'t start it over.'
-                                  + (AG_COUNTS_HINT if AG_BAD_CALL.search(err) else ''), model)
+                                  + (AG_COUNTS_HINT if AG_BAD_CALL.search(err) else ''))
         ag_retried[cascade] = tries + [now]
         log(f'antigravity: {who} stopped on an error, told to go on ({len(tries) + 1} of {AG_RETRIES}): {err[:150]}'
             + (f'; Antigravity did not take it: {why}' if why else ''))
@@ -671,6 +658,9 @@ def antigravity_retry():
 # them per run and sends Goalcraft the numbers only, nothing from the conversations.
 USAGE_EVERY = 5 * 60
 LIMIT_EVERY = 10 * 60  # the plans' limits are read every 10 minutes: agents spend them fast
+LIMIT_AGAIN = 5 * 60   # Claude's, when a reading failed (no network, say)
+LIMIT_WAIT = 30 * 60   # Claude's, when Anthropic says too many requests (429)
+AG_REFRESH_EVERY = 30 * 60  # Antigravity is made to ask Google for its quotas afresh at most this often
 RENEW_EVERY = 60 * 60  # Claude Code is asked to renew its sign-in at most hourly
 LIMIT_STATE = DIR / 'limit.json'  # when it was last read: the cost of every session since then goes with the next reading
 USAGE_DAYS = 2      # runs ended this recently are (re)sent
@@ -888,6 +878,27 @@ SIGN_IN_HINT = ('Claude Code is signed out on this computer, so its agents can\'
                 'computer on the board, or run `claude auth login` in a terminal here (it lasts about a month; '
                 'the Claude app\'s own sign-in doesn\'t count for it)')
 renewed_at = 0  # when Claude Code was last asked to renew its sign-in
+# A sign-in or key Anthropic turned down → (when, the HTTP code): not sent again for REFUSED_FOR, so a
+# revoked one isn't asked with at every reading. On 21.12.2026 the PC's had been revoked but not run out:
+# four readings 5 minutes apart got 401, the fifth 429, and until it ran out Claude counted as signed in,
+# so roles went on being started there.
+refused = {}
+REFUSED_FOR = 60 * 60
+
+
+def was_refused(token, code=None):
+    at, why = refused.get(token, (0, None))
+    return time.time() - at < REFUSED_FOR and (code is None or why == code)
+
+
+def claude_signed_in():
+    """Whether Claude Code's own sign-in works here, as far as is known: it says so (or can't be asked),
+    and Anthropic hasn't just turned it down (401; a 403 is only the limit refused to it)."""
+    if claude_status().get('loggedIn') is False:
+        return False
+    return not (refused and was_refused(claude_sign_in().get('accessToken'), 401))
+
+
 # Claude Code's year-long key (`claude setup-token`, which `claude-key` runs), when there is one: only for
 # when its sign-in (`claude auth login`, about a month) has ended. With the key Claude Code doesn't load the
 # account's claude.ai connectors (its docs: "It can't … fetch claude.ai connectors"), and that is how the
@@ -937,13 +948,14 @@ def claude_env():
     """The environment Claude Code runs with here: as it is while its sign-in works, else with the key in
     it, where there is one."""
     k = claude_key()
-    return {**os.environ, 'CLAUDE_CODE_OAUTH_TOKEN': k} if k and claude_status().get('loggedIn') is False else None
+    return {**os.environ, 'CLAUDE_CODE_OAUTH_TOKEN': k} if k and not claude_signed_in() else None
 
 
 def claude_runs():
     """Whether an agent started here with Claude Code reaches Goalcraft: Claude Code is signed in, or it has
     the key and Goalcraft's server of its own. When its status can't be asked, the start itself shows it."""
-    return claude_status().get('loggedIn') is not False or bool(claude_key() and goalcraft_added())
+    k = claude_key()
+    return claude_signed_in() or bool(k and not was_refused(k) and goalcraft_added())
 
 
 # A terminal's control sequences: CSI (with its private markers ? < > =), OSC, and the short ESC ones.
@@ -1142,10 +1154,11 @@ def claude_token():
     is asked to renew it, at most hourly, by `claude mcp list`, which costs no tokens: it asks claude.ai
     for the account's connectors, and so renews the sign-in first. (`claude auth status` only reads it:
     in Claude Code 2.1.301 it says logged in and leaves an expired token as it is.) A sign-in whose renewal
-    has run out too needs `claude auth login` (SIGN_IN_HINT)."""
+    has run out too needs `claude auth login` (SIGN_IN_HINT). One Anthropic turned down counts as run out."""
     global renewed_at
+    good = lambda o: o.get('expiresAt', 0) / 1000 > time.time() + 60 and not was_refused(o.get('accessToken'))
     o = claude_sign_in()
-    if o.get('expiresAt', 0) / 1000 > time.time() + 60:
+    if good(o):
         return o.get('accessToken')
     claude = find_claude()
     if not o or not claude or time.time() - renewed_at < RENEW_EVERY:
@@ -1158,7 +1171,7 @@ def claude_token():
     except Exception as e:
         log(f'limit: `{claude} mcp list` failed: {type(e).__name__}: {e}')
     o = claude_sign_in()
-    if o.get('expiresAt', 0) / 1000 > time.time() + 60:
+    if good(o):
         return o.get('accessToken')
     # Why it didn't renew, so a sign-out that `claude auth login` wouldn't fix can be told apart.
     try:
@@ -1215,7 +1228,7 @@ def key_from_board(key):
         log('claude: signed in')
         problem('claude_signed_out')
         send_inventory(key)
-        limit_next_after(0)
+        limit_next.pop('Claude', None)  # read now
     except Exception as e:
         log(f'claude: the sign-in: {type(e).__name__}: {e}')
         problem('claude_key_failed', 'error', why=f'{type(e).__name__}: {e}')
@@ -1237,8 +1250,9 @@ def claude_key_usage():
     cmd = [claude, '-p', '--model', 'haiku', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
            '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands',
            '--system-prompt', 'Reply with one word.', 'Hi']
+    env = claude_env()
     try:
-        r = subprocess.run(cmd, cwd=str(work), env=claude_env(), capture_output=True, encoding='utf-8', errors='replace',
+        r = subprocess.run(cmd, cwd=str(work), env=env, capture_output=True, encoding='utf-8', errors='replace',
                            timeout=120, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
     except Exception as e:
         log(f'limit: with the key: {type(e).__name__}: {e}')
@@ -1254,6 +1268,8 @@ def claude_key_usage():
     if info is None:
         said = (r.stderr.strip() or r.stdout.strip())[-300:].replace('\n', ' ')
         log(f'limit: no limit in Claude Code\'s answer with the key (exit {r.returncode}): {said}')
+        if re.search(r'Failed to authenticate|authentication_error|Not logged in|revoked', r.stdout + r.stderr, re.I) and env:
+            refused[env['CLAUDE_CODE_OAUTH_TOKEN']] = (time.time(), 401)
         if re.search(r'401|403|authenticat|oauth|log ?in|token', said, re.I):
             if 'claude_signed_out' not in problems:
                 log(f'limit: the key in {CLAUDE_KEY} was turned down: {SIGN_IN_HINT}')
@@ -1268,20 +1284,39 @@ def claude_key_usage():
 def report_limit(key, show=False):
     """Read how much of the Claude plan's limit is used and send it to Goalcraft, with what every local
     session cost since the reading before and since the limit's week began."""
-    token = claude_token()
-    if token:
+    global renewed_at
+    token, u = claude_token(), None
+    for _ in range(2):  # a sign-in turned down is renewed, if it can be, and asked with once more
+        if not token:
+            break
         req = urllib.request.Request('https://api.anthropic.com/api/oauth/usage', headers={
             'Authorization': f'Bearer {token}', 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': AGENT})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
                 u = json.load(r)
+            break
+        except urllib.error.HTTPError as e:
+            log(f'limit: could not read it: {e}')
+            if e.code == 429:
+                return 'wait'
+            if e.code not in (401, 403):
+                return False
+            refused[token] = (time.time(), e.code)
+            renewed_at = 0  # asked to renew it now, whenever it last was
+            token = claude_token()
         except Exception as e:
             log(f'limit: could not read it: {e}')
             return False
-    elif claude_key():
+    if u is not None:
+        pass
+    elif token:
+        return 'wait'  # the renewed one was turned down too
+    elif claude_key() and not was_refused(claude_key()):
         u = claude_key_usage()
         if u is None:
             return 'signed out' if 'claude_signed_out' in problems else False
+    elif was_refused(claude_sign_in().get('accessToken'), 403):
+        return 'wait'  # signed in, only the limit isn't given to it
     else:
         if claude_sign_in():
             if 'claude_signed_out' not in problems:
@@ -1464,8 +1499,16 @@ def report_antigravity_limit(key, show=False):
     # no remainingFraction at all (a zero is left out), not as 0.
     quotas = {}
     # forceRefresh: an app that has run for hours otherwise answers with what it read long ago (on
-    # 19.11.2026 the PC sent 5.7% used while its Models settings showed 13%).
-    summary = ask('RetrieveUserQuotaSummary', b'{"forceRefresh": true}')
+    # 19.11.2026 the PC sent 5.7% used while its Models settings showed 13%). It makes the app ask Google,
+    # so at most every AG_REFRESH_EVERY (and for the limit command); in between, what the app has.
+    def quota_summary(force):
+        s = ask('RetrieveUserQuotaSummary', b'{"forceRefresh": true}' if force else b'{}')
+        got = bool(((s or {}).get('response') or {}).get('groups'))
+        if force and got:
+            save_limit_state(antigravity_refreshed_at=time.time())
+        return s if got else None
+    force = show or time.time() - (limit_state().get('antigravity_refreshed_at') or 0) >= AG_REFRESH_EVERY
+    summary = quota_summary(force) or (None if force else quota_summary(True))
     for g in ((summary or {}).get('response') or {}).get('groups') or []:
         name = str(g.get('displayName', '')).lower()
         for b in g.get('buckets') or []:
@@ -2482,6 +2525,12 @@ def antigravity_models(server, leaving=False):
     return []
 
 
+def agentapi_env(hub):
+    """What agentapi needs to reach the app's server: its http port (gRPC) and the app's own token, as the
+    app's Automations get them."""
+    return {**os.environ, 'ANTIGRAVITY_LS_ADDRESS': f'127.0.0.1:{hub["http"]}', 'ANTIGRAVITY_CSRF_TOKEN': hub['token']}
+
+
 def agentapi_command():
     """Antigravity's own command for a new conversation (`agentapi`, which its Automations run), as a
     list to start: on Windows the language server it calls, not the .bat (cmd.exe would mangle the note)."""
@@ -2631,9 +2680,7 @@ def launch_command(l):
         hub = antigravity_hub()
         if not hub or not hub.get('http'):
             return None, 'Antigravity is not running (or older than 2.34)'
-        # agentapi talks to the app's server over gRPC (its http port), with the app's own token, as the
-        # app's Automations do; the grants are what it may do without asking (all of it with full access).
-        env = {**os.environ, 'ANTIGRAVITY_LS_ADDRESS': f'127.0.0.1:{hub["http"]}', 'ANTIGRAVITY_CSRF_TOKEN': hub['token']}
+        env = agentapi_env(hub)  # the grants are what it may do without asking (all of it with full access)
         if full:
             env['ANTIGRAVITY_PERM_GRANTS'] = json.dumps(['command(*)', 'read_file(*)', 'write_file(*)', 'mcp(*)'])
         # The model by its label ("Claude Opus 5.5 (Medium)": the effort is part of it), as agentapi names it
@@ -2641,7 +2688,7 @@ def launch_command(l):
         # which agentapi doesn't know: it ran each start on its default, a Gemini model, whatever was set.
         ident = next((m.get('model_id') or m['id'] for m in antigravity_models(hub, leaving=True)
                       if model in (m['label'], m['id'], m.get('model_id'))), None) if model else None
-        # In the conversation it goes on in: the note into it, as the person writing there (with the model it has).
+        # In the conversation it goes on in: the note into it (with the model it has).
         if l.get('resumed'):
             return (api + ['send-message', l['found'], note], env), None
         if model and not ident:
@@ -3039,29 +3086,40 @@ def key_or_exit():
         sys.exit('No key yet: ask your agent to set up the Goalcraft wake script (it calls create_wake_key and installs it)')
 
 
-limit_next = 0  # when to read the Claude plan's limit next
+limit_next = {}  # each plan → when to read its limit next (one not here: now)
+limit_reading = False  # a reading under way
 
 
-def limit_next_after(seconds):
-    global limit_next
-    limit_next = time.time() + seconds
+def limit_jobs():
+    # 'inventory': what this computer can run, for the orchestrator.
+    return {'Claude': report_limit, 'inventory': send_inventory, 'Antigravity': report_antigravity_limit,
+            'Grok Bot': report_grok_limit, 'Kimi': report_kimi_limit, 'Codex': report_codex_limit}
 
 
-def limit_job(key):
-    """One reading of the plans' limits (every 10 minutes); when Claude's fails (no network, say), again in 5."""
-    def read(name, fn):
-        # Each plan on its own: one that fails (an app's answer changed, say) doesn't stop the others.
-        try:
-            return fn(key)
-        except Exception as e:
-            log(f'limit: {name}: {e!r}')
-            return False
-    claude = read('Claude', report_limit)
-    read('inventory', send_inventory)  # what this computer can run, for the orchestrator
-    for name, fn in (('Antigravity', report_antigravity_limit), ('Grok Bot', report_grok_limit),
-                     ('Kimi', report_kimi_limit), ('Codex', report_codex_limit)):
-        read(name, fn)
-    limit_next_after(LIMIT_EVERY if claude else 5 * 60)  # signed out counts as done: no reading every 5 minutes
+def limits_due():
+    return [name for name in limit_jobs() if time.time() >= limit_next.get(name, 0)]
+
+
+def limit_job(key, due):
+    """One reading of the plans' limits that are due, each on its own time: every 10 minutes. Claude's is
+    tried again in 5 when it fails, in 30 after too many requests; the others aren't read sooner for it
+    (until 2026-12-21.3 they all were)."""
+    global limit_reading
+    try:
+        for name in due:
+            limit_next[name] = time.time() + LIMIT_EVERY
+            # Each plan on its own: one that fails (an app's answer changed, say) doesn't stop the others.
+            try:
+                got = limit_jobs()[name](key)
+            except Exception as e:
+                log(f'limit: {name}: {e!r}')
+                got = False
+            if name == 'Claude' and not got:
+                limit_next[name] = time.time() + LIMIT_AGAIN
+            elif name == 'Claude' and got == 'wait':
+                limit_next[name] = time.time() + LIMIT_WAIT
+    finally:
+        limit_reading = False
 
 
 BRIDGE = HOME / 'cdp_bridge' / 'bridge.js'  # the CDP bridge, where its owner keeps one (see the README)
@@ -3107,6 +3165,7 @@ def keep_bridge():
 
 
 def run():
+    global limit_reading
     key = key_or_exit()
     # Windows: a script started some other way (the Startup folder, an agent, one from before the task)
     # hands over to the task, adding it if it is missing, and leaves.
@@ -3151,9 +3210,10 @@ def run():
             elif time.time() - counted > USAGE_EVERY:
                 counted = time.time()
                 threading.Thread(target=report_usage, args=(key,), daemon=True).start()
-            if not stopped and time.time() >= limit_next:
-                limit_next_after(LIMIT_EVERY)  # until this reading ends; a failed one is tried again sooner
-                threading.Thread(target=limit_job, args=(key,), daemon=True).start()
+            due = [] if stopped or limit_reading else limits_due()
+            if due:
+                limit_reading = True
+                threading.Thread(target=limit_job, args=(key, due), daemon=True).start()
             if not stopped and time.time() - retried > AG_RETRY_EVERY:
                 retried = time.time()
                 antigravity_retry()
