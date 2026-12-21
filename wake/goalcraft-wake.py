@@ -69,7 +69,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-21.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-21.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -568,8 +568,8 @@ def antigravity_message(server, cascade, text, model):
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # its own certificate, on 127.0.0.1
     err = None
-    for port in server['ports']:
-        req = urllib.request.Request(f'https://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/SendUserCascadeMessage',
+    for url in server['urls']:
+        req = urllib.request.Request(f'{url}/exa.language_server_pb.LanguageServerService/SendUserCascadeMessage',
                                      data=json.dumps(body).encode(), method='POST', headers={
                                          'Content-Type': 'application/json', 'Connect-Protocol-Version': '1', 'X-Codeium-Csrf-Token': server['token']})
         try:
@@ -1201,7 +1201,13 @@ def key_from_board(key):
     try:
         log('claude: a sign-in asked from the board')
         problem('claude_key_failed')
-        err = claude_login()
+        # In a process of its own: after a pseudo-terminal in this one (the PC, 21.12.2026, 08:46), every
+        # program it started failed (OSError 9, invalid handle), so no agent ran until it was restarted.
+        py = pathlib.Path(sys.executable).with_name('python.exe') if WINDOWS else pathlib.Path(sys.executable)
+        r = subprocess.run([str(py) if py.exists() else sys.executable, str(pathlib.Path(__file__).resolve()), 'claude-login'],
+                           stdin=subprocess.DEVNULL, capture_output=True, encoding='utf-8', errors='replace', timeout=1300,
+                           env={**os.environ, 'PYTHONIOENCODING': 'utf-8'}, creationflags=NO_WINDOW)
+        err = None if r.returncode == 0 else ((r.stdout.strip() or r.stderr.strip()).splitlines() or ['no answer'])[-1].removeprefix('Claude Code: ')[-250:]
         if err:
             log(f'claude: {err}')
             problem('claude_key_failed', 'error', why=err)
@@ -1361,26 +1367,28 @@ def antigravity_server():
         except Exception:
             continue
         ports = [l.split()[8].rsplit(':', 1)[1] for l in out.splitlines()[1:] if len(l.split()) > 8]
-        return {'token': token, 'ports': ports}
+        return {'token': token, 'urls': [f'https://127.0.0.1:{p}' for p in ports]}
     return None
 
 
 def antigravity_hub():
     """Antigravity from 2.34 on: its server runs as a hub that takes its token on stdin, not on the command
     line, and writes its ports and token to ~/.gemini/antigravity/daemon/hub_<port>.json. The newest such
-    file whose port answers is the running one."""
+    file whose port answers is the running one. From 2.42 on (21.12.2026) it has no https port (httpsPort 0),
+    only the http one, on 127.0.0.1 as before."""
     files = sorted(glob.glob(str(HOME / '.gemini' / 'antigravity' / 'daemon' / 'hub_*.json')), key=os.path.getmtime, reverse=True)
     for f in files:
         try:
             d = json.loads(pathlib.Path(f).read_text(encoding='utf-8'))
-            port, token, http = int(d['httpsPort']), str(d['csrfToken']), d.get('httpPort')
+            https, token, http = int(d.get('httpsPort') or 0), str(d['csrfToken']), d.get('httpPort')
+            port = https or int(http)
         except Exception:
             continue
         try:
             socket.create_connection(('127.0.0.1', port), timeout=2).close()
         except OSError:
             continue
-        return {'token': token, 'ports': [str(port)], 'http': http}
+        return {'token': token, 'urls': [f'{"https" if https else "http"}://127.0.0.1:{port}'], 'http': http}
     return None
 
 
@@ -1404,7 +1412,7 @@ def antigravity_server_windows():
             continue
         ports = [l.split()[1].rsplit(':', 1)[1] for l in out.splitlines()
                  if len(l.split()) >= 5 and l.split()[3].upper() == 'LISTENING' and l.split()[4] == pid and l.split()[1].startswith(('127.0.0.1:', '0.0.0.0:'))]
-        return {'token': token, 'ports': ports}
+        return {'token': token, 'urls': [f'https://127.0.0.1:{p}' for p in ports]}
     return None
 
 
@@ -1441,8 +1449,8 @@ def report_antigravity_limit(key, show=False):
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # its own certificate, on 127.0.0.1
     def ask(method, body=b'{}'):
-        for port in server['ports']:
-            req = urllib.request.Request(f'https://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/{method}',
+        for url in server['urls']:
+            req = urllib.request.Request(f'{url}/exa.language_server_pb.LanguageServerService/{method}',
                                          data=body, method='POST', headers={'Content-Type': 'application/json', 'Connect-Protocol-Version': '1',
                                                                               'X-Codeium-Csrf-Token': server['token']})
             try:
@@ -2446,8 +2454,8 @@ def antigravity_models(server, leaving=False):
     import ssl
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
-    for port in server['ports']:
-        req = urllib.request.Request(f'https://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/GetCascadeModelConfigData',
+    for url in server['urls']:
+        req = urllib.request.Request(f'{url}/exa.language_server_pb.LanguageServerService/GetCascadeModelConfigData',
                                      data=b'{}', method='POST', headers={'Content-Type': 'application/json', 'Connect-Protocol-Version': '1',
                                                                          'X-Codeium-Csrf-Token': server['token']})
         try:
