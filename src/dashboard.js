@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=9caad876';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=9caad876';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=9caad876';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=9caad876';
-import { runsIn, runStart } from './runs.js?v=9caad876';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=c399c20c';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=c399c20c';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=c399c20c';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=c399c20c';
+import { runsIn, runStart } from './runs.js?v=c399c20c';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -130,7 +130,7 @@ const STARTABLE = new Set(['claude', 'codex', 'antigravity:gemini', 'antigravity
 // How far a quota is to be used, where the person set nothing (as the orchestrator's GOAL): plan, what
 // roles choosing evenly spread their runs up to; stop, at which no new run starts on it.
 const GOAL = { plan: 90, stop: 95 };
-const PLAN_PRICES_CHECKED = '2026-12-21';
+const PLAN_PRICES_CHECKED = '2026-12-22';
 const PLAN_PRICES = {
   claude: { Pro: 20, Max: 100, Ultra: 200, 'Max 5×': ['Max', 100], 'Max 20×': ['Ultra', 200] },
   codex: { Plus: 20, Pro: ['Pro', 100, true] },
@@ -1374,7 +1374,7 @@ export function mountDashboard(funnels, opts = {}) {
   }
   canvas.addEventListener('pointerleave', () => { tip.hidden = true; });
   // An agent on hover, before its card: its name as on its card, then the app, model and effort of the
-  // conversation it works in ("Claude Opus 5.5 · medium"); without one known, its app.
+  // conversation it works in ("Claude Opus 5.6 · medium"); without one known, its app.
   function agentTip(a) {
     const info = agentInfo(a.agent, { provider: a.provider, chat: a.chat });
     const name = a.name || (a.sup ? t('board.supervisorName', a.f.title) : info.name);
@@ -1683,7 +1683,7 @@ export function mountDashboard(funnels, opts = {}) {
     return to === undefined || +to === 23 ? words : `${words} – ${+to}:${mm}`;
   };
   // An executor's mark: its app's logo, with the app, model and effort on hover.
-  // A model as people call it: claude-opus-5-5 is Claude Opus 5.5; other apps' names are as they are.
+  // A model as people call it: claude-opus-5-6 is Claude Opus 5.6; other apps' names are as they are.
   const modelName = m => m?.replace(/^claude-([a-z]+)-(\d+)-(\d+)$/, (_, n, a, b) => `Claude ${n[0].toUpperCase()}${n.slice(1)} ${a}.${b}`) ?? m;
   const appMark = (app, model, effort, pc) => `<span class="app-mark" data-tip="${esc([APP_NAMES[app] ?? app, pc, modelName(model), effort].filter(Boolean).join(' · '))}">${APP_LOGOS[app] ?? esc(APP_NAMES[app] ?? app)}</span>`;
   // Antigravity names a model with its effort ("Gemini 4 Neon (High)"): its row picks the model and the
