@@ -16,7 +16,7 @@ be resumed in one conversation from outside.
     python3 goalcraft-wake.py uninstall       stop it and remove it from the login items
     python3 goalcraft-wake.py once            one check, then exit (to try it)
     python3 goalcraft-wake.py usage           read and send the agents' token use now, and print it
-    python3 goalcraft-wake.py limit           read and send the plans' limits now (Claude, Codex, Antigravity, Grok Bot, Kimi), and print them
+    python3 goalcraft-wake.py limit           read and send the plans' limits now (Claude, Codex, Antigravity, Grok Bot), and print them
     python3 goalcraft-wake.py claude-login    sign Claude Code in (`claude auth login`; about a month), as the board's key button does
     python3 goalcraft-wake.py claude-key      get Claude Code's year-long key (`claude setup-token`) for when that sign-in has ended, kept in ~/.goalcraft/claude-token
     python3 goalcraft-wake.py run             the loop itself (what install starts)
@@ -47,8 +47,7 @@ Anthropic how much of your Claude plan's limit is used, with Claude Code's own s
 (while it runs) how much of its Gemini quota is, from its own server here, so the dashboard can show
 each run's share of them. On a Mac with the Grok Bot app it asks the Grok Bot servers (with Grok Bot's
 own sign-in, read here and sent only to them) how many tokens each bot used per day and how much of
-the plan's weekly limit is used. For the Kimi app's Work it asks Kimi how much of the plan's monthly
-quota is used, with the sign-in the app keeps here (sent only to Kimi).
+the plan's weekly limit is used.
 Standard library only; the log is ~/.goalcraft/wake.log.
 """
 import base64
@@ -2144,80 +2143,6 @@ def kimi_usage(item):
     return out
 
 
-KIMI_CONFIG = APP_DATA / 'kimi-desktop' / 'daimon-share' / 'daimon' / 'config.json'
-
-
-def kimi_window_cost(since, until):
-    """What every Kimi Work conversation here cost at API prices between two moments: the plan's
-    limit counts them all, not only Goalcraft's agents."""
-    total = 0.0
-    for f in glob.glob(str(KIMI_SESSIONS / '*' / 'conv-*' / 'agents' / '*' / 'wire.jsonl')):
-        if os.path.getmtime(f) < since:
-            continue
-        for line in open(f, encoding='utf-8', errors='replace'):
-            if '"usage.record"' not in line:
-                continue
-            try:
-                d = json.loads(line)
-            except Exception:
-                continue
-            if d.get('usageScope') == 'turn' and since < (d.get('time') or 0) / 1000 <= until:
-                total += kimi_cost(d.get('model'), d.get('usage') or {}) or 0.0
-    return total
-
-
-def month_before(t):
-    """The same moment a calendar month earlier (Kimi's quota resets monthly)."""
-    g = time.gmtime(t)
-    y, m = (g.tm_year, g.tm_mon - 1) if g.tm_mon > 1 else (g.tm_year - 1, 12)
-    import calendar
-    day = min(g.tm_mday, calendar.monthrange(y, m)[1])
-    return calendar.timegm((y, m, day, g.tm_hour, g.tm_min, g.tm_sec))
-
-
-def report_kimi_limit(key, show=False):
-    """Read how much of the Kimi plan's quota is used (Kimi Code's, as the app's Work counts it) and send
-    it to Goalcraft, with what Work cost here since the quota's month began. Its sign-in is the app's
-    own (its config on this Mac), read here and sent only to Kimi."""
-    try:
-        c = json.loads(KIMI_CONFIG.read_text(encoding='utf-8'))['credentials']['kimiCode']
-    except Exception:
-        return False  # no Kimi app here, or not signed in to Work: nothing to read
-    req = urllib.request.Request(c.get('baseUrl', 'https://api.kimi.com/coding/v1').rstrip('/') + '/usages',
-                                 headers={'Authorization': f'Bearer {c["apiKey"]}', 'User-Agent': AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            d = json.load(r)
-            q = d.get('totalQuota') or {}
-    except Exception as e:
-        log(f'limit: could not read Kimi: {e}')
-        return False
-    try:
-        limit, used = float(q['limit']), float(q['used'])
-    except Exception:
-        return False
-    resets = when(q.get('resetTime') or '')
-    if not limit or resets is None:
-        return False
-    now = time.time()
-    percent = round(used / limit * 100, 2)
-    window = kimi_window_cost(month_before(resets), now)
-    # The membership the plan is ("LEVEL_BASIC": Basic).
-    level = str((((d.get('user') or {}).get('membership') or {}).get('level')) or '').removeprefix('LEVEL_').title() or None
-    row = {'app': 'kimi', 'at': iso(now), 'week_percent': percent, 'week_resets_at': q['resetTime'], 'window_cost_usd': round(window, 4), 'plan': level}
-    if show:
-        print(f'Kimi: {percent}% of the month used (resets {q["resetTime"]}), Work here cost ≈${window:.2f} since it began')
-    req = urllib.request.Request(ENDPOINT, data=json.dumps({'limits': [row]}).encode(), method='POST', headers={
-        'Authorization': f'Bearer {key}', **OURS, 'Content-Type': 'application/json'})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            json.load(r)
-    except Exception as e:
-        log(f'limit: could not send Kimi: {e}')
-        return False
-    return True
-
-
 def report_codex_limit(key, show=False):
     """Send Codex's weekly (or monthly) limit as Codex last logged it, so the dashboard can list it with
     the others. Its newest note of the limits is what holds now (the plan may have changed: a month's
@@ -3093,7 +3018,7 @@ limit_reading = False  # a reading under way
 def limit_jobs():
     # 'inventory': what this computer can run, for the orchestrator.
     return {'Claude': report_limit, 'inventory': send_inventory, 'Antigravity': report_antigravity_limit,
-            'Grok Bot': report_grok_limit, 'Kimi': report_kimi_limit, 'Codex': report_codex_limit}
+            'Grok Bot': report_grok_limit, 'Codex': report_codex_limit}
 
 
 def limits_due():
@@ -3414,7 +3339,6 @@ if __name__ == '__main__':
         print('Claude: sent' if got is True else f'Claude: {SIGN_IN_HINT}' if got == 'signed out' else 'Claude: failed, see ~/.goalcraft/wake.log')
         print('Antigravity: sent' if report_antigravity_limit(key, show=True) else 'Antigravity: not running or failed')
         print('Grok Bot: sent' if report_grok_limit(key, show=True) else 'Grok Bot: not signed in here or failed')
-        print('Kimi: sent' if report_kimi_limit(key, show=True) else 'Kimi: not signed in here or failed')
         print('Codex: sent' if report_codex_limit(key, show=True) else 'Codex: no limit logged here')
     elif cmd == 'claude-login':
         err = claude_login()
