@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=c399c20c';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=c399c20c';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=c399c20c';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=c399c20c';
-import { runsIn, runStart } from './runs.js?v=c399c20c';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=a5862aed';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=a5862aed';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=a5862aed';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=a5862aed';
+import { runsIn, runStart } from './runs.js?v=a5862aed';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -130,7 +130,7 @@ const STARTABLE = new Set(['claude', 'codex', 'antigravity:gemini', 'antigravity
 // How far a quota is to be used, where the person set nothing (as the orchestrator's GOAL): plan, what
 // roles choosing evenly spread their runs up to; stop, at which no new run starts on it.
 const GOAL = { plan: 90, stop: 95 };
-const PLAN_PRICES_CHECKED = '2026-12-22';
+const PLAN_PRICES_CHECKED = '2026-12-24';
 const PLAN_PRICES = {
   claude: { Pro: 20, Max: 100, Ultra: 200, 'Max 5×': ['Max', 100], 'Max 20×': ['Ultra', 200] },
   codex: { Plus: 20, Pro: ['Pro', 100, true] },

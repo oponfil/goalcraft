@@ -34,7 +34,8 @@ background (Claude Code's Bash with run_in_background) ends when Goalcraft wakes
 note, and the app goes on in that chat with it at once, so the person sees the run there as it goes.
 While that wait runs, the script hands the agent its note this way rather than starting `claude -p`;
 with none (the app closed, the agent at work), as before. Under `claude -p` it ends at once. Every note
-the script gives a Claude agent asks it to start that wait at the end of its run.
+the script gives a Claude agent asks it to start that wait at the end of its run, and of each answer to
+the person who writes to it in that chat.
 
 Where its owner keeps the CDP bridge (~/cdp_bridge/bridge.js, which shares one Chrome connection with
 the runs), the script starts it whenever it is down: on starting and every minute.
@@ -68,7 +69,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-22.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-24.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -397,12 +398,16 @@ def listener(item):
 
 def listen_line(item):
     """The line every Claude agent's note ends with, so each one waits in its chat by itself: in the
-    Claude app the wait goes on there; under claude -p it ends at once."""
+    Claude app the wait goes on there; under claude -p it ends at once. It asks for the wait after an
+    answer to the person too: a conversation begun by claude -p has none until someone writes in it in
+    the app, and nothing else asks for it then (the job-search supervisor, 24.12.2026: its person wrote
+    there at 01:38, the next runs went by claude -p, and its question wasn't in the chat the app showed)."""
     me = pathlib.Path(__file__).resolve().as_posix()
     return (f'Last, after set_agent_state: run in the background (the Bash tool with run_in_background: true)'
             f' python "{me}" listen {item["funnel_id"]} {item["agent"]}. In the Claude app it waits in this chat'
             f' for what Goalcraft wakes you for next, so the person sees that run here as it goes; elsewhere it ends at once.'
-            f' Don\'t wait for it to end.')
+            f' Don\'t wait for it to end. From now on do the same whenever the person writes to you in this chat:'
+            f' at the end of your answer start it again, unless it still runs (the app\'s restart ends it).')
 
 
 def hand_to_listener(box, text):
@@ -418,11 +423,19 @@ def listen(funnel, agent):
     sys.stdout.reconfigure(encoding='utf-8')
     claude = claude_of(os.getpid())
     if not claude:
-        print('Not in a Claude app chat (or under claude -p): nothing to wait for here. Go on as usual.')
+        print('Not in a Claude app chat (or under claude -p): nothing to wait for here. This is as it should be, nothing to report. Go on as usual.')
         return
     LISTEN.mkdir(parents=True, exist_ok=True)
     base = f'{funnel}.{agent}'
     mine, box = LISTEN / f'{base}.json', LISTEN / f'{base}.note'
+    # One wait a chat: started again after an answer while one still runs, the two would race for the note.
+    try:
+        w = json.loads(mine.read_text(encoding='utf-8'))
+        if w['claude'] == claude and pid_alive(w['pid']):
+            print('Your wait in this chat already runs: nothing more to start, nothing to report.')
+            return
+    except Exception:
+        pass
     hand_to_listener(mine, json.dumps({'pid': os.getpid(), 'claude': claude}))
     try:
         while pid_alive(claude):
@@ -432,7 +445,8 @@ def listen(funnel, agent):
                 print('Goalcraft wakes you here, in this chat, for a run (this is what you started the wait for). Do its steps in order, set_agent_state(work) first:\n')
                 print(text)
                 print(f'\nWhen you are done, start this wait again in the background (the Bash tool with run_in_background):'
-                      f' python "{pathlib.Path(__file__).resolve().as_posix()}" listen {funnel} {agent}')
+                      f' python "{pathlib.Path(__file__).resolve().as_posix()}" listen {funnel} {agent}'
+                      f'\nThe same at the end of each answer to the person who writes to you in this chat, unless it still runs.')
                 return
             time.sleep(3)
     finally:
