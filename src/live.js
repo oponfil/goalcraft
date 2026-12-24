@@ -1,8 +1,8 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=c2892917';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=c2892917';
-import { cronNext } from './cron.js?v=c2892917';
-import { runStart, runsIn } from './runs.js?v=c2892917';
+import { supabase } from './auth.js?v=9284d720';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=9284d720';
+import { cronNext } from './cron.js?v=9284d720';
+import { runStart, runsIn } from './runs.js?v=9284d720';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -286,17 +286,21 @@ export async function loadFunnels() {
   const now = Date.now();
   // All of them, page by page: a week of readings from two computers is more than one page (1000), and
   // the newest, which say how much is used now, come last.
-  const [readings, rates] = await Promise.all([
+  const [readings, rates, latest] = await Promise.all([
     all(() => supabase.from('limit_readings').select('app, quota, at, week_percent, week_resets_at, cost_usd, plan')
       .gte('at', new Date(now - 8 * DAY).toISOString()).order('at').order('app').order('quota')),
     // Each quota's rate a $, from all the computers' readings together (see limitRate).
     supabase.from('limit_rates').select('app, quota, week_percent, per_dollar, rate_from'),
+    // Each quota's newest reading, up to 40 days old: a plan no role ran on for a week sends none (Codex
+    // says its limit only when it runs), and its line, with its switch, was gone from Limits.
+    supabase.from('limit_latest').select('app, quota, at, week_percent, week_resets_at'),
   ]);
   if (!readings.error) {
     const keyOf = r => (r.quota ? `${r.app}:${r.quota}` : r.app);
-    const keys = [...new Set(readings.data.map(keyOf))].filter(k => !GONE_QUOTAS.has(k));
+    const seen = new Set(readings.data.map(keyOf)), rows = [...(latest.data ?? []).filter(r => !seen.has(keyOf(r))), ...readings.data];
+    const keys = [...new Set(rows.map(keyOf))].filter(k => !GONE_QUOTAS.has(k));
     const rateOf = new Map((rates.data ?? []).map(r => [keyOf(r), r]));
-    limits = Object.fromEntries(keys.map(k => [k, limitRate(readings.data.filter(r => keyOf(r) === k), LIMIT_MIN[k.split(':')[0]], rateOf.get(k))]));
+    limits = Object.fromEntries(keys.map(k => [k, limitRate(rows.filter(r => keyOf(r) === k), LIMIT_MIN[k.split(':')[0]], rateOf.get(k))]));
   }
   const [funnels, reports, usage, keys, opened, started, paces, off, goalRows, weekRuns] = await Promise.all([
     supabase.from('funnels')
@@ -338,6 +342,8 @@ export async function loadFunnels() {
   openStarts = new Map();
   if (!started.error) weekStarts = countStarts(started.data);
   if (!off.error) offQuotas = new Set(off.data.map(r => r.quota));
+  // One turned off keeps its line however long ago it was read last: its switch is there, to turn it on again.
+  for (const k of offQuotas) if (!GONE_QUOTAS.has(k)) limits[k] ??= { perDollar: null, week: 0, resets: null, plan: null };
   if (!goalRows.error) goals = new Map(goalRows.data.map(r => [r.quota, { plan: r.plan, stop: r.stop }]));
   if (!weekRuns.error && weekRuns.data?.[0]) week = { used: weekRuns.data[0].used, cap: weekRuns.data[0].cap, resetsAt: Date.parse(weekRuns.data[0].resets_at) };
   if (!paces.error) pace = { now: paces.data.length ? Number(paces.data[0].pace) : 1, changes: paces.data.map(c => ({ ...c, pace: Number(c.pace), at: Date.parse(c.at) })) };
