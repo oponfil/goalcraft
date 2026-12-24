@@ -1,8 +1,8 @@
 // The person's own funnels, written by their agents through MCP, redrawn when the agents write.
-import { supabase } from './auth.js?v=a5862aed';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=a5862aed';
-import { cronNext } from './cron.js?v=a5862aed';
-import { runStart, runsIn } from './runs.js?v=a5862aed';
+import { supabase } from './auth.js?v=c2892917';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=c2892917';
+import { cronNext } from './cron.js?v=c2892917';
+import { runStart, runsIn } from './runs.js?v=c2892917';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -241,9 +241,10 @@ const LIMIT_MIN = { claude: { usd: 20, pct: 2 }, antigravity: { usd: 2, pct: 0.3
 const LIMIT_DAYS = { kimi: 30 };
 // Antigravity has a quota per group of models (as its settings show): the Gemini models (its
 // orchestrators too), Claude and GPT. A run counts against its model's. Gemini 4 Argon's own quota
-// went on 23.11.2026: its runs count against the Gemini one, and its old readings are left out.
+// went on 23.11.2026: its runs count against the Gemini one, and its old readings are left out. Its Claude
+// models aren't used any more, from 24.12.2026: past runs on them keep their cost, and their quota isn't shown.
 const quotaOf = model => { const m = (model || '').toLowerCase(); return m.startsWith('gemini') || m.startsWith('orchestrator') ? 'gemini' : 'claude-gpt'; };
-const GONE_QUOTAS = new Set(['antigravity:gemini-4-argon']);
+const GONE_QUOTAS = new Set(['antigravity:gemini-4-argon', 'antigravity:claude-gpt']);
 const limitKey = r => (r.app === 'antigravity' ? `antigravity:${quotaOf(r.model)}` : r.app);
 function limitRate(rows, min = { usd: Infinity, pct: Infinity }, server = null) {
   // A plan with no threshold here (Codex: its runs carry their own share) gets no rate, only its reading.

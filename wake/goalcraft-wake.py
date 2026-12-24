@@ -69,7 +69,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-24.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-24.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -1467,7 +1467,7 @@ def antigravity_server_windows():
 def quota_of(name):
     """Which of Antigravity's quotas a model counts against, by its label ("Gemini 4 Neon (Medium)") or
     by the model a call logged ("gemini-4-neon-medium"): the Gemini models share one (Gemini 4 Argon's own
-    went on 23.11.2026), Claude and GPT share one."""
+    went on 23.11.2026), Claude and GPT share one (not used any more, from 2026-12-24.2: only past runs)."""
     n = name.lower().replace(' ', '-')
     # The Gemini group also holds Antigravity's orchestrators.
     return 'gemini' if n.startswith('gemini') or n.startswith('orchestrator') else 'claude-gpt'
@@ -1487,8 +1487,9 @@ def antigravity_cost(since, until):
 
 
 def report_antigravity_limit(key, show=False):
-    """Read how much of each of Antigravity's quotas is used (as its app shows them, per group of models)
-    and send the weekly ones to Goalcraft, each with what its models cost here since the reading before."""
+    """Read how much of Antigravity's Gemini quota is used (as its app shows it) and send the weekly one to
+    Goalcraft, with what its models cost here since the reading before. Its other quota, Claude and GPT's,
+    is left out: Goalcraft doesn't run roles on those."""
     import ssl
     server = antigravity_server()
     if not server:
@@ -1545,6 +1546,7 @@ def report_antigravity_limit(key, show=False):
                 window = 'weekly' if resets - time.time() > 86400 else '5h'
                 quotas.setdefault(quota_of(str(c.get('label', ''))), {}).setdefault(
                     window, {'remainingFraction': qi.get('remainingFraction', 0), 'resetTime': qi['resetTime']})
+    quotas.pop('claude-gpt', None)
     now = time.time()
     before = limit_state().get('antigravity_at')
     costs = antigravity_cost(before, now) if before else {}
@@ -2432,7 +2434,9 @@ def grok_bots(token):
 def antigravity_models(server, leaving=False):
     """The models Antigravity offers here, by the ids its agentapi takes (with their labels). Without
     leaving, not those it says are leaving soon ("Leaving on Nov 30", "will be removed"), nor an orchestrator
-    on one of them ("Orchestrator (Argon)"): a role's Launch doesn't offer them; a run on one still starts."""
+    on one of them ("Orchestrator (Argon)"): a role's Launch doesn't offer them; a run on one still starts.
+    Never its Claude or GPT ones (from 2026-12-24.2): a small quota of their own, soon used up, on an older
+    Claude than the claude app's."""
     import ssl
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
@@ -2451,11 +2455,11 @@ def antigravity_models(server, leaving=False):
             ident = m.get('model') or m.get('alias')
             label = c.get('label') or ident
             said = f'{c.get("tagTitle") or ""} {c.get("tagDescription") or ""}'.lower()
-            if ident and not c.get('disabled'):
+            if ident and not c.get('disabled') and not re.search(r'claude|gpt', f'{label} {c.get("modelId") or ""}'.lower()):
                 if not leaving and re.search(r'leaving|will be removed|removed from', said):
                     gone.add(re.sub(r'\s*\(.*\)$', '', label).split()[-1].lower())  # "Gemini 4 Argon (High)": argon
                     continue
-                # model_id: the name agentapi takes ("claude-opus-5-5-medium"); its --model doesn't know the
+                # model_id: the name agentapi takes ("gemini-4-neon-medium"); its --model doesn't know the
                 # enum (MODEL_PLACEHOLDER_M401) and ran every such start on its default, a Gemini model.
                 out.append({'id': ident, 'label': label, 'model_id': c.get('modelId')})
         # An orchestrator on a model that is leaving goes with it.
@@ -2622,8 +2626,8 @@ def launch_command(l):
         env = agentapi_env(hub)  # the grants are what it may do without asking (all of it with full access)
         if full:
             env['ANTIGRAVITY_PERM_GRANTS'] = json.dumps(['command(*)', 'read_file(*)', 'write_file(*)', 'mcp(*)'])
-        # The model by its label ("Claude Opus 5.5 (Medium)": the effort is part of it), as agentapi names it
-        # ("claude-opus-5-5-medium"). Until 2026-11-30.2 it was given the app's enum (MODEL_PLACEHOLDER_M401),
+        # The model by its label ("Gemini Neon (Medium)": the effort is part of it), as agentapi names it
+        # ("gemini-4-neon-medium"). Until 2026-11-30.2 it was given the app's enum (MODEL_PLACEHOLDER_M401),
         # which agentapi doesn't know: it ran each start on its default, a Gemini model, whatever was set.
         ident = next((m.get('model_id') or m['id'] for m in antigravity_models(hub, leaving=True)
                       if model in (m['label'], m['id'], m.get('model_id'))), None) if model else None

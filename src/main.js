@@ -1,7 +1,7 @@
 // The demo: made-up funnels from src/data.js, with time running fast.
-import { FUNNELS, SUP_RUNS } from './data.js?v=a5862aed';
-import { mountDashboard } from './dashboard.js?v=a5862aed';
-import { t } from './i18n.js?v=a5862aed';
+import { FUNNELS, SUP_RUNS } from './data.js?v=c2892917';
+import { mountDashboard } from './dashboard.js?v=c2892917';
+import { t } from './i18n.js?v=c2892917';
 
 // The demo's pace (Limits): set here, it stays for the visit.
 let demoOff = new Set(), demoGoals = new Map([['claude', { plan: 80, stop: 95 }]]);
@@ -61,7 +61,6 @@ function demoLimits() {
     { key: 'claude', used: 62, resets: now + 2.4 * day, days: 7, perDollar: 0.05, plan: 'Ultra' },
     { key: 'codex', used: 35, resets: now + 4.1 * day, days: 7, perDollar: 0.2, plan: 'Plus' },
     { key: 'antigravity:gemini', used: 24, resets: now + 5.2 * day, days: 7, perDollar: 0.95, plan: 'Google AI Pro' },
-    { key: 'antigravity:claude-gpt', used: 8, resets: now + 5.2 * day, days: 7, perDollar: 0.5, plan: 'Google AI Pro' },
     { key: 'grok', used: 17, resets: now + 3.7 * day, days: 7, perDollar: 0.25, plan: 'Super' },
     { key: 'kimi', used: 31, resets: now + 13 * day, days: 30, perDollar: 1, plan: 'Basic' },
   ];

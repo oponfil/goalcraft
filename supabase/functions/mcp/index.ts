@@ -256,7 +256,7 @@ function server(db: Db, caller: Caller) {
 
   s.registerTool('list_funnels', {
     title: 'List funnels',
-    description: 'The person\'s plan with its limits (give funnel_id to get only your funnel: that is all a role needs; leave it out only to see every funnel), the plans\' quotas they turned off (quotas_off: claude, codex, antigravity:gemini, antigravity:claude-gpt, grok; Goalcraft starts no role on them), their wake scripts if they set them up (wake_script: one per computer, with its version, whether it runs, its problems and, for an old one that doesn\'t update itself yet, the update command), and their goal funnels: stages with counts, results, goal, agents present, open questions, and answers you still owe a short reply to (answers_to_reply).',
+    description: 'The person\'s plan with its limits (give funnel_id to get only your funnel: that is all a role needs; leave it out only to see every funnel), the plans\' quotas they turned off (quotas_off: claude, codex, antigravity:gemini, grok; Goalcraft starts no role on them), their wake scripts if they set them up (wake_script: one per computer, with its version, whether it runs, its problems and, for an old one that doesn\'t update itself yet, the update command), and their goal funnels: stages with counts, results, goal, agents present, open questions, and answers you still owe a short reply to (answers_to_reply).',
     inputSchema: req({
       funnel_id: funnelId.optional().describe('Just this funnel: what a role needs, its own (its agents, questions, tasks, launch settings), with the pace and quotas off. Leave out only to see them all, as to set up a funnel or pick one'),
     }),
@@ -565,7 +565,7 @@ function server(db: Db, caller: Caller) {
         full_access: z.boolean().optional().describe('Everything allowed without asking (default true): nobody is there to approve'),
         bot_id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional().describe('Grok Bot: the bot that works the role'),
         enabled: z.boolean().optional(),
-      })).max(8).optional().describe('Who may work the role, first preferred. Each app once (once per computer named); Antigravity once per quota: one with a Gemini model (or none, its default, a Gemini one) and one with a Claude model (GPT left Antigravity on 1 December 2026), so the role can run on both its quotas'),
+      })).max(8).optional().describe('Who may work the role, first preferred. Each app once (once per computer named). Antigravity runs on its Gemini models only (or none named: its default, a Gemini one); Claude runs on the claude app'),
     }),
     annotations: { title: 'Set how Goalcraft starts a role', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (a) => {
@@ -573,6 +573,7 @@ function server(db: Db, caller: Caller) {
     if (a.schedule && !cronNext(a.schedule, 'UTC')) fail(`"${a.schedule}" is not a cron Goalcraft can read: five fields, minute hour day month weekday`)
     if (a.schedule && cronMinGap(a.schedule) < MIN_GAP) fail(`"${a.schedule}" runs more often than every ${MIN_GAP} minutes: a role starts at most every ${MIN_GAP} minutes`)
     for (const e of a.executors ?? []) if (e.app === 'grok' && !e.bot_id) fail('A Grok Bot executor needs its bot_id')
+    for (const e of a.executors ?? []) if (e.app === 'antigravity' && /claude|gpt/i.test(e.model ?? '')) fail('Goalcraft runs Antigravity on its Gemini models only: for Claude, use the claude app')
     const patch: Record<string, unknown> = { funnel_id: f.id, agent: a.agent }
     // Its time zone is the person's (the database sets it): not one of its own.
     for (const k of ['schedule', 'schedule_on', 'mode', 'quota_limit', 'guide_url', 'computer'] as const) if (a[k] !== undefined) patch[k] = a[k]

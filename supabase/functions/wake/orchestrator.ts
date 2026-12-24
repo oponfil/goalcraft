@@ -22,7 +22,8 @@ const quotaKey = (ex: Row) => { const [app, quota] = quotaOf(ex.app, ex.model); 
 function quotaOf(app: string, model: string | null): [string, string] {
   if (app !== 'antigravity') return [app, '']
   const m = (model ?? '').toLowerCase()
-  // Gemini 4 Argon's own quota went on 23.11.2026: it counts against the Gemini one.
+  // Gemini 4 Argon's own quota went on 23.11.2026: it counts against the Gemini one. No executor is on its
+  // Claude models any more (24.12.2026): past runs on them are told apart, not counted against Gemini's.
   return ['antigravity', /claude|gpt/.test(m) ? 'claude-gpt' : 'gemini']
 }
 
