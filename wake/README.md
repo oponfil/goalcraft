@@ -152,7 +152,7 @@ From Antigravity 2.34 its server takes its token on stdin, not on the command li
 
 ## Limits
 
-- With the script on several computers, each sends what the plan's models cost on it, and Goalcraft adds them up for the rate (the view `limit_rates`, from each computer's newest reading this week; readings from before 29.11.2026 don't say their computer, so for those it takes the largest). What no script sees (web chats, a phone, a computer without the script) counts against the limit too, so the share each run shows is a little high.
+- With the script on several computers, each sends what the plan's models cost on it, and Goalcraft adds them up for the rate (the view `limit_rates`, from each computer's newest reading this week; readings from before 29.11.2026 don't say their computer, so for those it takes the largest). When a provider empties a limit within its week (Google did on 25.12.2026), the rate goes by what was spent and used since then; until 3 points are used again, by the part before. What no script sees (web chats, a phone, a computer without the script) counts against the limit too, so the share each run shows is a little high.
 - A Codex thread the ChatGPT app keeps open (a Codex automation, a chat open in the app) can't be resumed from outside: Codex answers that the thread "already has an active writer". The script tries again every 10 minutes, until the run starts, the agent has run in the app by itself (its thread changed since), it is taken off the dashboard, or a day has passed; then the warning goes. Claude app sessions wake fine, open or not.
 
 ## What it can do
