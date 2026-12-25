@@ -1,10 +1,10 @@
 // The dashboard page around the scene: sticky funnel titles, drag to reorder, popups.
 // Shared by the demo (src/main.js) and the person's own funnels (src/live.js).
-import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=9284d720';
-import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=9284d720';
-import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=9284d720';
-import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=9284d720';
-import { runsIn, runStart } from './runs.js?v=9284d720';
+import { agentInfo, providerOf, agentButton, chatLink, plural } from './data.js?v=80c9dca3';
+import { Scene, fmtCount, fmtDuration, fmtFlow, nextOf, openOf } from './scene.js?v=80c9dca3';
+import { t, lang, tankView, flowUnit, setFlowUnit, FLOW_UNITS } from './i18n.js?v=80c9dca3';
+import { cronCount, PACES, paceLabel, pacedTimes } from './cron.js?v=80c9dca3';
+import { runsIn, runStart } from './runs.js?v=80c9dca3';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Web chats open in a new tab; app links (claude://, codex://) hand over to the app without an
@@ -119,7 +119,7 @@ const LIMIT_LOGOS = { claude: CLAUDE_LOGO, codex: OPENAI_LOGO, 'antigravity:gemi
 // Claude models, on a quota of their own, aren't used any more, from 24.12.2026: roles run Claude on Claude.)
 // A plan's price a month in $, billed monthly, by app and the plan's name as the wake script sends it,
 // from each one's pricing page on 30.11.2026: claude.com/pricing, chatgpt.com/pricing (ChatGPT Pro has
-// three levels, 100 to 500: "from"), gemini.google/us/subscriptions (Ultra 5× or 20×: "from"),
+// three levels, 100 to 500: "from"), gemini.google/us/subscriptions (Ultra 5× or 20×: AG_ULTRA_20),
 // grok.com/pricing (Grok's plans, Grok Bot from Premium on), kimi.com/membership/pricing (Kimi's API
 // calls its first paid plan, Plus, LEVEL_BASIC: Basic). [name shown, price, "from"] where it differs.
 // Checked again with every wake script release (tools/stamp.py warns when the script is newer): the date.
@@ -136,6 +136,11 @@ const PLAN_PRICES = {
   grok: { Plus: 8, Premium: 30, Super: 100, Ultra: 200 },
   kimi: { Basic: ['Plus', 19], Plus: 19, Pro: 39, Max: 99, Ultra: 199 },
 };
+// Google AI Ultra comes in two levels, 5× ($99.99) and 20× ($199.99), and Antigravity calls both just
+// "Google AI Ultra". A week of it tells them apart, in $ at API prices: ~$560 on 5× (13.12.2026), ~$2,250
+// on 20× (from 15.12). From $1,000 up it is 20×; under it, or not measured yet, "from $99.99": what is
+// used outside Goalcraft's computers isn't counted, so a week can look smaller than it is.
+const AG_ULTRA_20 = { week: 1000, plan: ['Google AI Ultra 20×', 199.99] };
 const LIMIT_NAMES = { claude: 'Claude', codex: 'Codex', 'antigravity:gemini': 'Antigravity', grok: 'Grok Bot', kimi: 'Kimi' };
 const TASKS_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4V2.5h6V4"/><path d="M8.5 10h7M8.5 14h7M8.5 18h4"/></svg>';
 
@@ -837,7 +842,8 @@ export function mountDashboard(funnels, opts = {}) {
     // And the plan the account is on, with its price a month (PLAN_PRICES); a plan not in it by its name.
     const planLine = l => {
       if (!l.plan) return '';
-      const p = PLAN_PRICES[l.key.split(':')[0]]?.[l.plan], [name, usd, from] = Array.isArray(p) ? p : [l.plan, p, false];
+      const rate = rateOf(l), ultra20 = l.key === 'antigravity:gemini' && l.plan === 'Google AI Ultra' && rate && 100 / rate >= AG_ULTRA_20.week;
+      const p = ultra20 ? AG_ULTRA_20.plan : PLAN_PRICES[l.key.split(':')[0]]?.[l.plan], [name, usd, from] = Array.isArray(p) ? p : [l.plan, p, false];
       return usd ? t(from ? 'spend.planFrom' : 'spend.planPrice', name, '$' + money[usd % 1 ? 1 : 0].format(usd)) : t('spend.planName', name);
     };
     const usedTip = l => { const r = rateOf(l); return [r ? t('spend.usedUsd', fmtCost(used(l) / r), fmtCost(100 / r)) : t('spend.usedUsdNone'), planLine(l), costTip(l)].filter(Boolean).join('\n'); };
