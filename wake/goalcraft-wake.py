@@ -69,7 +69,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-24.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-28.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -384,16 +384,39 @@ def claude_of(pid):
     return None
 
 
-def listener(item):
-    """The note file of a Claude agent whose wait in its own chat in the Claude app still runs: woken
-    there, the app shows the run as it goes, and the agent answers in the chat the person sees. None: no
-    wait runs (the app was closed, or the agent is at work), so it is woken by `claude -p` as before."""
-    base = f'{item["funnel_id"]}.{item["agent"]}'
-    try:
-        w = json.loads((LISTEN / f'{base}.json').read_text(encoding='utf-8'))
-    except Exception:
+def chat_of(claude):
+    """The conversation a Claude Code process was started in, by its command line; None when it doesn't say."""
+    m = re.search(r'--(?:resume|session-id)[=\s]+"?([0-9a-f]{8}-[0-9a-f-]{27})', processes().get(claude, (0, ''))[1], re.I)
+    return m.group(1).lower() if m else None
+
+
+def wait_box(funnel, agent, session):
+    """The note file of an agent's wait in one conversation. Each conversation has its own (from 2026-12-28.1):
+    with one a role, an agent that had two chats in the app had two waits on the same file, and a start for one
+    went to whichever looked first (the job-search supervisor, 27.12.2026: twice to the chat it had left)."""
+    return LISTEN / (f'{funnel}.{agent}.{session.lower()}.note' if session else f'{funnel}.{agent}.note')
+
+
+def listener(item, session):
+    """The note file of a Claude agent whose wait in this very conversation (its Claude Code session) in the
+    Claude app still runs: woken there, the app shows the run as it goes, and the agent answers in the chat
+    the person sees. None: no wait runs there (the app was closed, or the agent is at work), so it is woken by
+    `claude -p` as before; never one in another chat of the agent's, which doesn't know what this one does."""
+    if not session:
         return None
-    return LISTEN / f'{base}.note' if pid_alive(w['pid']) and pid_alive(w['claude']) else None
+    def runs(box):
+        try:
+            w = json.loads(box.with_suffix('.json').read_text(encoding='utf-8'))
+        except Exception:
+            return None
+        return w if pid_alive(w['pid']) and pid_alive(w['claude']) else None
+    box = wait_box(item['funnel_id'], item['agent'], session)
+    if runs(box):
+        return box
+    # A wait begun before 2026-12-28.1 looks at the role's one file: it counts when it is in this conversation.
+    old = wait_box(item['funnel_id'], item['agent'], None)
+    w = runs(old)
+    return old if w and chat_of(w['claude']) == session.lower() else None
 
 
 def listen_line(item):
@@ -426,8 +449,9 @@ def listen(funnel, agent):
         print('Not in a Claude app chat (or under claude -p): nothing to wait for here. This is as it should be, nothing to report. Go on as usual.')
         return
     LISTEN.mkdir(parents=True, exist_ok=True)
-    base = f'{funnel}.{agent}'
-    mine, box = LISTEN / f'{base}.json', LISTEN / f'{base}.note'
+    # The conversation it is in: Claude Code gives its id to every command it runs.
+    box = wait_box(funnel, agent, os.environ.get('CLAUDE_CODE_SESSION_ID') or chat_of(claude))
+    mine = box.with_suffix('.json')
     # One wait a chat: started again after an answer while one still runs, the two would race for the note.
     try:
         w = json.loads(mine.read_text(encoding='utf-8'))
@@ -461,7 +485,8 @@ def prepare(item):
     """How to wake an agent on this computer: a function that does it, or None when it can't be woken
     here (its conversation is on another computer, or a tool or app is missing: then logged, once)."""
     if item['app'] == 'claude':
-        box = listener(item)
+        m = UUID.search(item['session'] or '')
+        box = listener(item, (app_session(item['session']) or {}).get('cliSessionId') or (m.group(0) if m else None))
         if box:
             def hand():
                 hand_to_listener(box, note(item))
@@ -2823,12 +2848,12 @@ def run_launch(key, l):
                 remember_launch({'launch': lid, 'agent': l['agent'], 'funnel_id': l['funnel_id'], 'app': l['app'], 'session': l.get('session')})
             # An agent that waits in its own chat in the Claude app (listen) gets the note there, so the app
             # shows the run as it goes; as on Antigravity, the agent itself tells Goalcraft how it went.
-            box = listener(l) if l['app'] == 'claude' and l['resumed'] else None
+            box = listener(l, l['session']) if l['app'] == 'claude' and l['resumed'] else None
             if box:
                 waiting = listen_pid(box)
                 hand_to_listener(box, l['prompt'])
                 log(f'launched {who}: handed to its wait in the Claude app')
-                app_chat_watch(key, lid, l['session'], box, waiting, who)
+                app_chat_watch(key, lid, l['session'], wait_box(l['funnel_id'], l['agent'], l['session']), waiting, who)
                 return
             if l['app'] == 'grok':
                 err = grok_send(l.get('bot_id'), l['prompt'])
