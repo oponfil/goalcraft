@@ -2,6 +2,7 @@
 // work begins the start the wake script took for it, sleep and pause end it; with a schedule the role
 // wakes on it, not when its agent says, and without one an agent that names no time goes on pause.
 import cronParser from 'npm:cron-parser@4.9.0'
+import { chatApp, chatId, ownChat } from '../_shared/chat.ts'
 
 type Db = any
 
@@ -55,18 +56,31 @@ export const LAUNCH_PROVIDER: Record<string, string> = { claude: 'claude', codex
 // a run of its own, even if the last run's agent never said it was done.
 // With Grok Bot, the bot it was given to (bot): its one conversation is the run's chat. With Antigravity,
 // the conversation it opened or goes on in (chat: antigravity://<id>), which its agent can't name itself.
-export async function launchedApp(admin: Db, funnelId: string, agent: string): Promise<{ app: string, fresh: boolean, bot: string | null, chat: string | null } | null> {
-  const { data } = await admin.from('role_launches').select('app, started_at, executor_id, chat_url, opened_chat').eq('funnel_id', funnelId).eq('agent', agent)
+// With any app, the conversation Goalcraft had it go on in (goesOn): its agent often leaves chat_url out there,
+// and without it the role's link was cleared, so the next message to it began a new conversation (the job-search
+// supervisor, 27.12.2026).
+export async function launchedApp(admin: Db, funnelId: string, agent: string): Promise<{ app: string, fresh: boolean, bot: string | null, chat: string | null, goesOn: string | null } | null> {
+  const { data } = await admin.from('role_launches').select('app, started_at, executor_id, chat_url, opened_chat, computer, run_id').eq('funnel_id', funnelId).eq('agent', agent)
     .not('claimed_at', 'is', null).is('ended_at', null).order('claimed_at', { ascending: false }).limit(1)
   const l = data?.[0]
   if (!l?.app) return null
-  let bot: string | null = null
-  if (l.app === 'grok' && l.executor_id) {
-    const { data: ex } = await admin.from('role_executors').select('bot_id').eq('id', l.executor_id).maybeSingle()
-    bot = ex?.bot_id ?? null
-  }
+  const { data: ex } = l.executor_id ? await admin.from('role_executors').select('bot_id, new_chat').eq('id', l.executor_id).maybeSingle() : { data: null }
+  const bot: string | null = l.app === 'grok' ? ex?.bot_id ?? null : null
   const chat = l.app !== 'antigravity' ? null : l.opened_chat ?? (/^antigravity:\/\/[0-9a-f-]{36}$/i.test(l.chat_url ?? '') ? l.chat_url : null)
-  return { app: l.app, fresh: !l.started_at, bot, chat }
+  return { app: l.app, fresh: !l.started_at, bot, chat, goesOn: await goesOnIn(admin, funnelId, agent, l, ex?.new_chat === false) }
+}
+
+// The conversation a start goes on in, as the orchestrator offers it (dispatch): the one it is for (an answer, a
+// message), else the role's own when its executor doesn't open a new one each time. The role's link is taken as it
+// is now when it is the same conversation (the board may have put the app's own link in the resume one's place).
+async function goesOnIn(admin: Db, funnelId: string, agent: string, l: any, own: boolean): Promise<string | null> {
+  const { data: p } = await admin.from('presence').select('chat_url').eq('funnel_id', funnelId).eq('agent', agent).maybeSingle()
+  if (!p) return null
+  // Its run has named one already (a new one too, when the script didn't find the role's): it stays.
+  const { data: run } = l.run_id ? await admin.from('agent_runs').select('chat_url').eq('id', l.run_id).maybeSingle() : { data: null }
+  if (chatApp(run?.chat_url) === l.app) return run.chat_url
+  if (chatApp(l.chat_url) === l.app) return chatId(p.chat_url) && chatId(p.chat_url) === chatId(l.chat_url) ? p.chat_url : l.chat_url
+  return own ? await ownChat(admin, funnelId, agent, l.app, l.computer, p.chat_url ?? null) : null
 }
 
 // A Claude run Goalcraft started from the command line is not in the Claude app until its resume link
@@ -80,7 +94,10 @@ export async function claudeRunChat(db: Db, funnelId: string, agent: string, sen
   if (!id) return sent
   const opened = `claude://claude.ai/epitaxy/local_${id}`
   const { data } = await db.from('presence').select('chat_url').eq('funnel_id', funnelId).eq('agent', agent).maybeSingle()
-  return data?.chat_url === opened ? opened : `claude://resume?session=${id}`
+  if (data?.chat_url === opened) return opened
+  // The role's link may lead to another conversation since (a run on another app): a past run's says it too.
+  const { data: past } = await db.from('agent_runs').select('id').eq('funnel_id', funnelId).eq('agent', agent).eq('chat_url', opened).limit(1)
+  return past?.length ? opened : `claude://resume?session=${id}`
 }
 
 // The computer a chat of the agent is on, when Goalcraft started the run worked in it (its start says).

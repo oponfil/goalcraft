@@ -458,6 +458,8 @@ function server(db: Db, caller: Caller) {
     // A run Goalcraft started in Antigravity: its agent can only send the app (antigravity://), the start
     // knows which conversation (the script read its id), so an answer later goes on in it.
     if (launch?.chat && (!chat_url || chat_url === 'antigravity://')) chat_url = launch.chat
+    // It goes on in a conversation and its agent names none (or the app alone): that one, so the role keeps its link.
+    if (launch?.goesOn && (!chat_url || chat_url === 'antigravity://')) chat_url = launch.goesOn
     // Within a run that already has its conversation (the role's link with its id), the bare app it sends
     // doesn't take its place: the start that knew it may be over a moment before the agent's last call
     // (the orchestrator ends it as the agent sleeps), and without the id the next message or answer would

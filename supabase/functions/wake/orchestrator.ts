@@ -7,6 +7,7 @@
 // can do. The script takes one (claim), starts the app, and says when the app has finished (done); the
 // agent itself says when it begins and ends its run (set_agent_state, see the MCP server).
 import cronParser from 'npm:cron-parser@4.9.0'
+import { chatApp, chatPc, lastChat, ownChat } from '../_shared/chat.ts'
 import { paceLabel, paceOf, pacedDue, pacedNext } from '../_shared/pace.ts'
 
 const MIN_GAP_MS = 10 * 60e3      // a role starts on its schedule at most this often
@@ -221,27 +222,6 @@ export function goOnPrompt(role: Row, funnel: Row, presence: Row | null, ex: Row
   return lines.join('\n')
 }
 
-// The app a conversation is in, by its link, when the wake script can go on in it (Claude Code's
-// --resume, codex exec resume, a Grok Bot bot's one conversation, an Antigravity conversation named by its
-// id: agentapi send-message); null for one it can't (antigravity:// alone, a web chat).
-export function chatApp(url: string | null | undefined): string | null {
-  if (!url) return null
-  return /^claude:/i.test(url) ? 'claude' : /^codex:/i.test(url) ? 'codex' : /^grokbot:/i.test(url) ? 'grok'
-    : /^antigravity:\/\/[0-9a-f-]{36}$/i.test(url) ? 'antigravity' : null
-}
-const CHAT_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
-// The computer a conversation of the agent is on: that of the start whose run worked in it (its link may
-// be written two ways, claude://resume?session=<id> and the app's own, so it is matched by its id).
-async function chatPc(admin: any, funnelId: string, agent: string, url: string | null): Promise<string | null> {
-  if (chatApp(url) === 'grok') return null  // the bot's conversation is in Grok Bot, reached from any computer
-  const id = url?.match(CHAT_ID)?.[0]
-  if (!id) return null
-  const { data } = await admin.from('agent_runs').select('launch:role_launches!agent_runs_launch_id_fkey (computer)')
-    .eq('funnel_id', funnelId).eq('agent', agent).like('chat_url', `%${id}%`).not('launch_id', 'is', null)
-    .order('started_at', { ascending: false }).limit(1)
-  return (data?.[0] as any)?.launch?.computer ?? null
-}
-
 // One pass for one person (see above). Returns the starts this computer (key) may take now.
 export async function dispatch(admin: any, user: string, key: Row) {
   const now = Date.now(), iso = (t: number) => new Date(t).toISOString()
@@ -418,8 +398,9 @@ export async function dispatch(admin: any, user: string, key: Row) {
         // person's to its question, another agent's to what it wrote) in the conversation that asked; a
         // message in the one of its last run. One conversation a start: the person's answers first, then
         // the agents' replies, then messages; the rest go on in theirs after it. Only a role that never ran
-        // (no conversation yet) starts as a scheduled run does.
-        const last = p?.chat_url ?? null
+        // (no conversation yet) starts as a scheduled run does: with its link empty (its last run's agent
+        // named no chat), its conversation is the last one its runs did name.
+        const last = p?.chat_url ?? (p ? await lastChat(admin, role.funnel_id, role.agent, mine.filter((e: Row) => e.enabled).map((e: Row) => e.app)) : null)
         const replyChat = (m: Row) => m.from_chat ?? last
         const pick = [...ans].sort((a: Row, b: Row) => Date.parse(b.answered_at) - Date.parse(a.answered_at))[0]?.chat_url
           ?? [...reps].sort((a: Row, b: Row) => Date.parse(b.replied_at) - Date.parse(a.replied_at)).map(replyChat)[0] ?? last
@@ -494,11 +475,9 @@ export async function dispatch(admin: any, user: string, key: Row) {
         const able = allowed.filter((k: Row) => canRun(k, ex, now))
           .sort((a: Row, b: Row) => Number(main(b)) - Number(main(a)) || Date.parse(a.created_at) - Date.parse(b.created_at))
         // Its conversation: the one it goes on in; for a start on the schedule or Run now, the agent's own
-        // when its executor doesn't open a new one each time (and it is on this app and computer).
-        const own = !goOn && ex.new_chat === false && chatApp(p?.chat_url) === ex.app ? p!.chat_url : null
-        const ownPc = own ? await chatPc(admin, role.funnel_id, role.agent, own) : null
-        const resume = goOn?.chat_url ?? (own && (!ownPc || ownPc === key.computer) ? own : null)
+        // when its executor doesn't open a new one each time: its conversation on this app and computer.
         if (able[0]?.id === key.id) {
+          const resume = goOn?.chat_url ?? (p && ex.new_chat === false ? await ownChat(admin, role.funnel_id, role.agent, ex.app, key.computer, p.chat_url ?? null) : null)
           const f = fun.get(role.funnel_id)
           offer.push({ resume,
             launch: waiting.id, funnel_id: f?.key, agent: role.agent, app: ex.app, model: ex.model, effort: ex.effort,
@@ -541,15 +520,15 @@ const skipAfter = (l: Row) => [...new Set([...(l.skip_executors ?? []), l.execut
 const saidSince = (p: Row, l: Row) => Date.parse(p.updated_at) >= Date.parse(l.started_at) - 2000
 
 // The conversation a start opened (Antigravity's id, as agentapi printed it): the agent's chat from now
-// on, so what is said to it later goes on there. Its run's and the role's link too, if the agent already
-// named the app alone (antigravity://) before the script said which conversation.
+// on, so what is said to it later goes on there. Its run's and the role's link too, when the agent began
+// before the script said which conversation (it names the app alone, antigravity://).
 export async function launchChat(admin: any, user: string, id: string, url: string) {
   if (!/^antigravity:\/\/[0-9a-f-]{36}$/i.test(url)) return
   const { data: l } = await admin.from('role_launches').update({ opened_chat: url }).eq('id', id).eq('user_id', user)
     .select('funnel_id, agent, run_id').maybeSingle()
   if (!l) return
-  if (l.run_id) await admin.from('agent_runs').update({ chat_url: url }).eq('id', l.run_id).or('chat_url.is.null,chat_url.eq.antigravity://')
-  if (l.run_id) await admin.from('presence').update({ chat_url: url }).eq('funnel_id', l.funnel_id).eq('agent', l.agent).or('chat_url.is.null,chat_url.eq.antigravity://')
+  if (l.run_id) await admin.from('agent_runs').update({ chat_url: url }).eq('id', l.run_id)
+  if (l.run_id) await admin.from('presence').update({ chat_url: url }).eq('funnel_id', l.funnel_id).eq('agent', l.agent)
 }
 
 // The conversation a start opened is working (the script saw it move: Antigravity, a new step), whether or
