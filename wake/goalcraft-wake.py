@@ -69,7 +69,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = '2026-12-28.1'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
+VERSION = '2026-12-28.2'  # the day this version came out; Goalcraft compares it with the one on goalcraft.ai
 ENDPOINT = 'https://wbnmtecgahwzwvcqenlk.supabase.co/functions/v1/wake'
 AGENT = f'goalcraft-wake/{VERSION}'  # every request says which version sends it
 EVERY = 10  # seconds between checks
@@ -354,10 +354,12 @@ def pid_alive(pid):
 def processes():
     """Every process here: pid -> (parent pid, command line)."""
     if WINDOWS:
+        # In UTF-8: in the console's own code page an arrow in a command line (a note given to claude -p) came
+        # out as a control character and a curly quote as a plain one, and the JSON couldn't be read.
         out = subprocess.run(['powershell', '-NoProfile', '-Command',
-                              'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress'],
+                              '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress'],
                              capture_output=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW, timeout=60).stdout
-        rows = json.loads(out or '[]')
+        rows = json.loads(out.strip().lstrip('\ufeff') or '[]', strict=False)
         return {r['ProcessId']: (r['ParentProcessId'], r.get('CommandLine') or '') for r in (rows if isinstance(rows, list) else [rows])}
     out = subprocess.run(['ps', '-axo', 'pid=,ppid=,command='], capture_output=True, text=True, timeout=60).stdout
     procs = {}
@@ -386,7 +388,12 @@ def claude_of(pid):
 
 def chat_of(claude):
     """The conversation a Claude Code process was started in, by its command line; None when it doesn't say."""
-    m = re.search(r'--(?:resume|session-id)[=\s]+"?([0-9a-f]{8}-[0-9a-f-]{27})', processes().get(claude, (0, ''))[1], re.I)
+    try:
+        line = processes().get(claude, (0, ''))[1]
+    except Exception as e:
+        log(f'could not read the processes here: {e}')
+        return None
+    m = re.search(r'--(?:resume|session-id)[=\s]+"?([0-9a-f]{8}-[0-9a-f-]{27})', line, re.I)
     return m.group(1).lower() if m else None
 
 
