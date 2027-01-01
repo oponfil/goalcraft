@@ -40,7 +40,7 @@ the ChatGPT plugin directory (OpenAI Platform → plugins → With MCP). Both re
 
   Goalcraft keeps only counts, dates, links, and the agents' questions and messages. The items themselves stay in your own sources (a Google Sheet, Notion, a file), linked from the funnel.
 
-  Free: 3 funnels of up to 3 stages, with 1 supervisor and 4 worker agents in each. Pro ($15 a month): 10 funnels of up to 5 stages, with 1 supervisor and 36 worker agents in each (up to 6 per stage).
+  Free: Goalcraft starts your agents up to 100 times a week. Pro ($15 a month): without a limit, and answers and messages can be dictated by voice. Both have any number of funnels of up to 5 stages, with 1 supervisor and up to 36 worker agents in each (up to 6 per stage).
 
 - Categories: Productivity, Project management
 - Documentation: https://github.com/oponfil/goalcraft/blob/main/docs/MCP.md
