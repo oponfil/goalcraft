@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tiny5&family=Rubik:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+Thai:wght@400;500;700&family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../dashboard.css?v=751c7d9e">
+  <link rel="stylesheet" href="../dashboard.css?v=4adcbf3f">
 </head>
 <body>
   <nav class="sitebar">
@@ -40,12 +40,12 @@
   <div id="pop" hidden></div>
 
   <script type="module">
-    import { supabase, siteUrl } from '../src/auth.js?v=751c7d9e';
-    import { setUpConnect } from '../src/connect.js?v=751c7d9e';
-    import { loadFunnels, saveFunnelOrder, saveFunnelFolded, answer, sendMessage, dictate, watch, runs, closeReplies, history as stageHistory, spending, planLimits, wakeScripts, stopWakeScript, askClaudeKey, launchCounts, launches, spendingSince, paceState, setPace, quotasOff, setQuotaOff, quotaGoals, setQuotaGoal, saveLaunch, runNow, chatOpened, launchApps, computersForLaunch } from '../src/live.js?v=751c7d9e';
-    import { mountDashboard } from '../src/dashboard.js?v=751c7d9e';
-    import { account } from '../src/billing.js?v=751c7d9e';
-    import { t, fmtDuration, lang } from '../src/i18n.js?v=751c7d9e';
+    import { supabase, siteUrl } from '../src/auth.js?v=4adcbf3f';
+    import { setUpConnect } from '../src/connect.js?v=4adcbf3f';
+    import { loadFunnels, saveFunnelOrder, saveFunnelFolded, answer, sendMessage, dictate, watch, runs, closeReplies, history as stageHistory, spending, planLimits, wakeScripts, stopWakeScript, askClaudeKey, launchCounts, launches, spendingSince, paceState, setPace, quotasOff, setQuotaOff, quotaGoals, setQuotaGoal, saveLaunch, runNow, chatOpened, launchApps, computersForLaunch } from '../src/live.js?v=4adcbf3f';
+    import { mountDashboard } from '../src/dashboard.js?v=4adcbf3f';
+    import { account } from '../src/billing.js?v=4adcbf3f';
+    import { t, fmtDuration, lang } from '../src/i18n.js?v=4adcbf3f';
 
     // Coming back from an email link, supabase-js reads the session from the URL.
     const { data: { session } } = await supabase.auth.getSession();
@@ -79,6 +79,7 @@
         if (me?.pro && (!me.until || me.until - Date.now() > 25 * 86400e3)) {
           const date = me.until ? me.until.toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
           note.textContent = t('billing.done', date); note.classList.add('ok'); note.append(close);
+          dispatchEvent(new Event('goalcraft-refresh'));
           return;
         }
         if (Date.now() - started > 60e3) { note.textContent = t('billing.late'); note.classList.add('warn'); note.append(close); return; }
@@ -113,6 +114,7 @@
       setInterval(ago, 1000);
       const refresh = async () => {
         button.disabled = true;
+        dispatchEvent(new Event('goalcraft-refresh')); // the plan in the profile menu too (nav.js)
         try { pending = false; show(await loadFunnels()); loadedAt = Date.now(); ago(); }
         catch (e) { console.error(e); day.textContent = t('app.failed'); document.body.classList.add('ready'); }
         button.disabled = false;
@@ -140,6 +142,6 @@
       document.addEventListener('focusout', reloadIfNewer);
     }
   </script>
-  <script type="module" src="../src/nav.js?v=751c7d9e"></script>
+  <script type="module" src="../src/nav.js?v=4adcbf3f"></script>
 </body>
 </html>

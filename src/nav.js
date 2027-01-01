@@ -2,9 +2,9 @@
 // profile button (the Google photo, or a plain silhouette) whose menu holds the rarely used
 // settings: the language, email when an agent asks, and signing out. A signed-in person's language
 // is kept in their account too.
-import { account, openBilling } from './billing.js?v=751c7d9e';
-import { supabase, siteUrl } from './auth.js?v=751c7d9e';
-import { t, lang, chosen, LANGS, SHORT, setLang, onLangSaved, adoptLang, FLOW_UNITS, flowUnit, setFlowUnit, onFlowSaved, TANK_VIEWS, tankView, setTankView, onTanksSaved } from './i18n.js?v=751c7d9e';
+import { account, openBilling } from './billing.js?v=4adcbf3f';
+import { supabase, siteUrl } from './auth.js?v=4adcbf3f';
+import { t, lang, chosen, LANGS, SHORT, setLang, onLangSaved, adoptLang, FLOW_UNITS, flowUnit, setFlowUnit, onFlowSaved, TANK_VIEWS, tankView, setTankView, onTanksSaved } from './i18n.js?v=4adcbf3f';
 
 // The profile button's picture for people without a Google photo.
 const SILHOUETTE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z"/></svg>';
@@ -147,33 +147,45 @@ if (signin && session) {
   const planRow = document.createElement('div');
   planRow.className = 'row plan-row';
   const planName = document.createElement('span');
+  // Free starts up to 100 runs a week (a schedule or Run now): how many this week has used, under
+  // the plan, red once used up; when the count starts over on hover. Pro has no limit, so no line.
+  const planRuns = document.createElement('span');
   const planAction = document.createElement('a');
   planAction.href = siteUrl('pricing/');
   planRow.append(planName, planAction);
   planName.textContent = `${t('nav.plan')}: …`;
-  account().then(me => {
-    if (!me) { planRow.remove(); return; }
+  let paying = false, planAsked = 0, planShown = false;
+  planAction.addEventListener('click', e => {
+    if (!paying) return;
+    e.preventDefault();
+    if (planAction.classList.contains('busy')) return;
+    openBilling('portal', planAction).catch(() => { planAction.textContent = t('billing.failed'); });
+  });
+  // Read again whenever the board refreshes (app/index.html) and when the menu opens, so a plan that
+  // changed since shows without reloading the page. What is shown stays if it can't be read.
+  const showPlan = async () => {
+    const asked = ++planAsked;
+    const me = await account().catch(() => null);
+    const week = me && !me.pro ? (await supabase.rpc('my_launch_week')).data?.[0] : null;
+    // A newer reading is under way, or the subscription settings are being opened.
+    if (asked !== planAsked || planAction.classList.contains('busy')) return;
+    if (!me) { if (!planShown) planRow.style.display = 'none'; return; }
+    planShown = true; planRow.style.display = '';
     const date = me.until ? me.until.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     planName.textContent = `${t('nav.plan')}: ${me.pro ? (date ? t('nav.proUntil', date) : 'Pro') : t('nav.planFree')}`;
     // Cancelled but still running to the end of the paid month: say so next to the date.
     if (me.pro && me.paying && me.status === 'canceled') planName.textContent += `, ${t('nav.canceled')}`;
-    if (me.paying) {
-      planAction.textContent = t('nav.manage');
-      planAction.addEventListener('click', e => { e.preventDefault(); if (planAction.classList.contains('busy')) return; openBilling('portal', planAction).catch(() => { planAction.textContent = t('billing.failed'); }); });
-    } else if (!me.pro) planAction.textContent = t('nav.upgrade');
-    else planAction.remove();
-     // Free starts up to 100 runs a week (a schedule or Run now): how many this week has used, under
-    // the plan, red once used up; when the count starts over on hover. Pro has no limit, so no line.
-    if (!me.pro) supabase.rpc('my_launch_week').then(({ data }) => {
-      const w = data?.[0];
-      if (!w || w.cap == null) return;
-      const runs = document.createElement('span');
-      runs.className = 'plan-runs' + (w.used >= w.cap ? ' over' : '');
-      runs.textContent = t('nav.weekRuns', w.used, w.cap);
-      runs.title = t('nav.weekRunsTip', new Date(w.resets_at).toLocaleString(lang, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
-      planName.after(runs);
-    });
-  });
+    paying = me.paying;
+    planAction.textContent = paying ? t('nav.manage') : me.pro ? '' : t('nav.upgrade');
+    planAction.style.display = planAction.textContent ? '' : 'none';
+    if (!week || week.cap == null) { planRuns.remove(); return; }
+    planRuns.className = 'plan-runs' + (week.used >= week.cap ? ' over' : '');
+    planRuns.textContent = t('nav.weekRuns', week.used, week.cap);
+    planRuns.title = t('nav.weekRunsTip', new Date(week.resets_at).toLocaleString(lang, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+    planName.after(planRuns);
+  };
+  showPlan();
+  addEventListener('goalcraft-refresh', showPlan);
 
   const out = document.createElement('a');
   out.href = '#'; out.className = 'signout';
@@ -193,6 +205,7 @@ if (signin && session) {
   button.addEventListener('click', () => {
     menu.hidden = !menu.hidden;
     button.setAttribute('aria-expanded', String(!menu.hidden));
+    if (!menu.hidden) showPlan();
   });
   document.addEventListener('pointerdown', e => { if (!profile.contains(e.target)) close(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
