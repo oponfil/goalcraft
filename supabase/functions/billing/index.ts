@@ -1,16 +1,19 @@
 // Payments for Goalcraft Pro through Polar (the merchant of record: it takes the money, handles
-// taxes and sends the receipts). Three routes:
+// taxes and sends the receipts). Its routes:
 //   POST /billing/checkout  a signed-in person starts paying: a Polar checkout link, with the discount
 //                           a code from the link they came by names already applied
 //   POST /billing/portal    a paying person manages or cancels their subscription: a portal link
 //   POST /billing/downgrade Pro given without paying (early access) goes back to Free now
 //   POST /billing/webhook   Polar tells us what happened; this moves accounts.pro_until and notes
 //                           the discounts applied (discount_uses)
+//   POST /billing/ended     called every hour by the database (pg_cron): emails those whose Pro has
+//                           ended (ended.ts)
 // Function secrets: POLAR_ACCESS_TOKEN (an organization access token), POLAR_WEBHOOK_SECRET (from
 // the webhook endpoint), POLAR_PRODUCT_ID (the monthly subscription), POLAR_MONTH_PRODUCT_ID (one
 // month bought once, no renewal), and POLAR_API (https://api.polar.sh/v1 by default,
 // https://sandbox-api.polar.sh/v1 for the sandbox).
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2'
+import { tellEnded } from './ended.ts'
 
 const SITE = 'https://goalcraft.ai'
 const API = Deno.env.get('POLAR_API') ?? 'https://api.polar.sh/v1'
@@ -210,6 +213,7 @@ Deno.serve(async req => {
     if (req.method === 'POST' && path === '/portal') return await portal(req)
     if (req.method === 'POST' && path === '/downgrade') return await downgrade(req)
     if (req.method === 'POST' && path === '/webhook') return await webhook(req)
+    if (req.method === 'POST' && path === '/ended') { await tellEnded(admin); return json({ ok: true }) }
     return json({ error: 'not_found' }, 404)
   } catch (e) {
     console.error(e)
