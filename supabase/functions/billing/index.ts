@@ -56,20 +56,30 @@ async function checkout(req: Request) {
   const user = await person(req)
   if (!user) return json({ error: 'sign_in' }, 401)
   const { embed_origin, discount_code } = await req.json().catch(() => ({}))
-  const discount_id = await discountOf(discount_code)
-  const session = await polar('/checkouts/', {
-    // A code from the link the person came by, applied already (they can still type another).
-    ...(discount_id && { discount_id }),
+  // The subscription first (chosen by default); one month bought once is the other choice on
+  // Polar's page.
+  const products = [Deno.env.get('POLAR_PRODUCT_ID'), Deno.env.get('POLAR_MONTH_PRODUCT_ID')].filter(Boolean)
+  const open = (extra: Record<string, unknown>) => polar('/checkouts/', {
     // Opened over our page rather than on Polar's site, when the page asks for it.
     ...(EMBED_ORIGINS.includes(embed_origin) && { embed_origin }),
-    // The subscription first (chosen by default); one month bought once is the other choice on
-    // Polar's page.
-    products: [Deno.env.get('POLAR_PRODUCT_ID'), Deno.env.get('POLAR_MONTH_PRODUCT_ID')].filter(Boolean),
+    products,
     external_customer_id: user.id,
     customer_email: user.email,
     success_url: `${SITE}/app/?pro=1`,
     metadata: { user_id: user.id },
+    ...extra,
   })
+  // A code from the link the person came by, applied already (they can still type another). Polar
+  // refuses the whole checkout when a code is used up or over, or is not for every product offered:
+  // so only the products it is for are offered, and a code that doesn't work is left out.
+  const discount = await discountOf(discount_code)
+  const eligible = discount?.products?.length ? products.filter(id => discount.products.some((p: any) => p.id === id)) : products
+  if (discount && eligible.length) {
+    try {
+      return json({ url: (await open({ discount_id: discount.id, products: eligible })).url })
+    } catch (e) { console.error('The link\'s discount code was left out:', (e as Error).message) }
+  }
+  const session = await open({})
   return json({ url: session.url })
 }
 
@@ -162,7 +172,7 @@ async function webhook(req: Request) {
 // The Polar discount a code names (case aside), when there is one; a wrong or unknown code is ignored.
 // Polar's list can't be filtered by code (its query is the discount's name), so it is read page by
 // page, newest first, a few pages at most.
-async function discountOf(code: unknown): Promise<string | null> {
+async function discountOf(code: unknown): Promise<any> {
   if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(code)) return null
   const want = code.toLowerCase()
   try {
@@ -170,10 +180,10 @@ async function discountOf(code: unknown): Promise<string | null> {
       const list = await polar(`/discounts/?limit=100&page=${page}`)
       const items = list.items ?? []
       const found = items.find((d: any) => typeof d.code === 'string' && d.code.toLowerCase() === want)
-      if (found) return found.id
+      if (found) return found
       if (items.length < 100) break
     }
-  } catch {}
+  } catch (e) { console.error('Discounts could not be read:', (e as Error).message) }
   return null
 }
 
