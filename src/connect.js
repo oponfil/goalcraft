@@ -1,6 +1,6 @@
 // The prompt that connects Goalcraft to any agent, with a copy icon on its block.
-import { MCP_URL } from './config.js?v=4c0f4a90';
-import { t } from './i18n.js?v=4c0f4a90';
+import { MCP_URL } from './config.js?v=751c7d9e';
+import { t } from './i18n.js?v=751c7d9e';
 
 export const CONNECT_PROMPT = t('connect.prompt', MCP_URL);
 // The Connect page's prompt: the agent connects Goalcraft and becomes the supervisor of one goal's funnel.

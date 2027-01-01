@@ -6,12 +6,12 @@
 // Static pages mark text with data-i18n="key" (text), data-i18n-html="key" (text with links) and
 // data-i18n-attr="placeholder:key; title:key"; scripts call t(key, …args).
 
-import es from './lang/es.js?v=4c0f4a90';
-import vi from './lang/vi.js?v=4c0f4a90';
-import ja from './lang/ja.js?v=4c0f4a90';
-import pt from './lang/pt.js?v=4c0f4a90';
-import tr from './lang/tr.js?v=4c0f4a90';
-import ko from './lang/ko.js?v=4c0f4a90';
+import es from './lang/es.js?v=751c7d9e';
+import vi from './lang/vi.js?v=751c7d9e';
+import ja from './lang/ja.js?v=751c7d9e';
+import pt from './lang/pt.js?v=751c7d9e';
+import tr from './lang/tr.js?v=751c7d9e';
+import ko from './lang/ko.js?v=751c7d9e';
 
 export const LANGS = { en: 'English', ru: 'Русский', es: 'Español', pt: 'Português', zh: '中文', ja: '日本語', ko: '한국어', tr: 'Türkçe', th: 'ไทย', vi: 'Tiếng Việt' };
 export const SHORT = { en: 'EN', ru: 'RU', es: 'ES', pt: 'PT', zh: '中文', ja: 'JA', ko: 'KO', tr: 'TR', th: 'ไทย', vi: 'VI' };
@@ -638,7 +638,7 @@ const STRINGS = {
   'billing.late': L("Pro hasn't turned on yet. If it doesn't in a few minutes, write to support@goalcraft.ai and we'll sort it out.", 'Pro ещё не включился. Если через несколько минут не появится, напишите на support@goalcraft.ai — разберёмся.', 'Pro 尚未开通。如果几分钟后仍未开通，请写信至 support@goalcraft.ai，我们会处理。', 'Pro ยังไม่เปิดใช้ หากไม่กี่นาทียังไม่ขึ้น เขียนมาที่ support@goalcraft.ai แล้วเราจะจัดการให้'),
   'billing.failed': L('Could not open the payment page. Try again in a minute.', 'Не удалось открыть страницу оплаты. Попробуйте через минуту.', '无法打开付款页面，请稍后再试。', 'เปิดหน้าชำระเงินไม่ได้ ลองใหม่อีกครั้งในอีกสักครู่'),
   'pricing.h1': L('Pricing', 'Тарифы', '价格', 'ราคา'),
-  'pricing.lead': L('Early-access price: Pro is $9 a month instead of $15, and stays $9 while you keep it.', 'Цена раннего доступа: Pro за $9 в месяц вместо $15, и цена не вырастет, пока вы не отмените подписку.', '早期价格：Pro 每月 $9，原价 $15；只要不取消订阅，价格就一直是 $9。', 'ราคาช่วงเปิดตัว: Pro เดือนละ $9 แทน $15 และคงราคา $9 ตราบที่คุณยังสมัครอยู่'),
+  'pricing.lead': L('Start for free. Pro is $15 a month, and your price won\'t go up while you keep it.', 'Начните бесплатно. Pro стоит $15 в месяц, и цена для вас не вырастет, пока вы не отмените подписку.', '免费开始。Pro 每月 $15；只要不取消订阅，你的价格就不会上涨。', 'เริ่มใช้ได้ฟรี Pro เดือนละ $15 และราคาของคุณจะไม่ขึ้นตราบที่คุณยังสมัครอยู่'),
   'pricing.forever': L('forever', 'навсегда', '永久', 'ตลอดไป'),
   'pricing.free1': L('<b>100</b> agent runs a week', '<b>100</b> запусков агентов в неделю', '每周 <b>100</b> 次智能体运行', 'เอเจนต์ทำงาน <b>100</b> รอบต่อสัปดาห์'),
   'pricing.all': L('Any number of goal funnels and agents', 'Любое число воронок целей и агентов', '目标漏斗和智能体数量不限', 'กรวยเป้าหมายและเอเจนต์ไม่จำกัดจำนวน'),
@@ -649,8 +649,7 @@ const STRINGS = {
   'pricing.answer': L('Answer your agents from the dashboard', 'Отвечайте агентам прямо с доски', '直接在看板上回复智能体', 'ตอบเอเจนต์ได้จากแดชบอร์ด'),
   'pricing.voice': L('Voice input for answers and messages', 'Голосовой ввод ответов и сообщений', '用语音输入回复和消息', 'ป้อนคำตอบและข้อความด้วยเสียง'),
   'pricing.startFree': L('Start free', 'Начать бесплатно', '免费开始', 'เริ่มใช้ฟรี'),
-  'pricing.early': L('Early access', 'Ранний доступ', '抢先体验', 'ทดลองใช้ก่อนใคร'),
-  'pricing.perMonth': L('per month, early-access price', 'в месяц, цена раннего доступа', '每月，早期价格', 'ต่อเดือน ราคาช่วงเปิดตัว'),
+  'pricing.perMonth': L('per month', 'в месяц', '每月', 'ต่อเดือน'),
   'pricing.getPro': L('Get Pro', 'Подключить Pro', '开通 Pro', 'สมัคร Pro'),
   'pricing.fine1': L('A run is Goalcraft starting an agent: on its schedule or when you press Run now. Your answers and the agents\' messages go on in a run already started and don\'t count. The week starts on Monday in your time zone.', 'Запуск — это когда Goalcraft запускает агента: по расписанию или по кнопке «Запустить сейчас». Ваши ответы и сообщения агентов продолжают уже начатый запуск и не считаются. Неделя начинается в понедельник по вашему часовому поясу.', '一次运行指 Goalcraft 启动一个智能体：按其计划，或你点击“立即运行”时。你的回答和智能体之间的消息会在已开始的运行中继续，不计入次数。每周从你所在时区的周一开始。', 'หนึ่งรอบคือการที่ Goalcraft เริ่มเอเจนต์: ตามกำหนดเวลา หรือเมื่อคุณกด "เริ่มตอนนี้" คำตอบของคุณและข้อความของเอเจนต์จะต่อในรอบที่เริ่มแล้วและไม่นับ สัปดาห์เริ่มวันจันทร์ตามเขตเวลาของคุณ'),
   'pricing.fine2': L('Payments go through Polar, our merchant of record. Cancel any time in the profile menu: Pro stays until the end of the month you paid for.', 'Оплата проходит через Polar, нашего платёжного партнёра. Отменить можно в любой момент в меню профиля: Pro остаётся до конца оплаченного месяца.', '付款通过我们的销售方 Polar 完成。可随时在个人菜单中取消：Pro 保留到已付费月份结束。', 'ชำระเงินผ่าน Polar ผู้ขายของเรา ยกเลิกได้ทุกเมื่อในเมนูโปรไฟล์: Pro ใช้ได้จนจบเดือนที่จ่ายแล้ว'),
@@ -744,11 +743,12 @@ const STRINGS = {
     'Тарифы и оплата',
     '套餐与付款',
     'แพ็กเกจและการชำระเงิน'),
+  'terms.updated': L('Last updated: 1 January 2027', 'Обновлено: 1 января 2027', '最后更新：2027 年 1 月 1 日', 'อัปเดตล่าสุด: 1 มกราคม 2027'),
   'terms.plans': L(
-    'The Free plan costs nothing. Pro costs $9 a month during early access; when early access ends, Pro will cost $15 a month for new subscribers, and your price stays the same while your subscription stays active. Payments are processed by Polar, our merchant of record, which also handles taxes and receipts; Polar\'s terms apply to the purchase itself. We never see your card details.',
-    'Тариф Free бесплатный. Pro стоит $9 в месяц в период раннего доступа; после него новые подписчики будут платить $15 в месяц, а ваша цена не изменится, пока подписка активна. Платежи проводит Polar, наш платёжный партнёр (merchant of record), он же отвечает за налоги и чеки; к самой покупке применяются условия Polar. Данные вашей карты мы никогда не видим.',
-    'Free 套餐免费。早期阶段 Pro 每月 $9；早期阶段结束后，新订阅为每月 $15，而只要你的订阅保持有效，你的价格不变。付款由我们的销售方（merchant of record）Polar 处理，Polar 同时负责税费和收据；购买本身适用 Polar 的条款。我们永远看不到你的银行卡信息。',
-    'แพ็กเกจ Free ไม่มีค่าใช้จ่าย Pro ราคาเดือนละ $9 ในช่วงเปิดตัว เมื่อช่วงเปิดตัวจบ สมาชิกใหม่จะจ่ายเดือนละ $15 ส่วนราคาของคุณจะคงเดิมตราบที่การสมัครยังใช้งานอยู่ การชำระเงินดำเนินการโดย Polar ผู้ขายของเรา (merchant of record) ซึ่งดูแลภาษีและใบเสร็จด้วย ข้อกำหนดของ Polar ใช้กับการซื้อนั้น เราไม่เคยเห็นข้อมูลบัตรของคุณ'),
+    'The Free plan costs nothing. Pro costs $15 a month; if the price goes up later, yours stays the same while your subscription stays active. Payments are processed by Polar, our merchant of record, which also handles taxes and receipts; Polar\'s terms apply to the purchase itself. We never see your card details.',
+    'Тариф Free бесплатный. Pro стоит $15 в месяц; если цена позже вырастет, ваша не изменится, пока подписка активна. Платежи проводит Polar, наш платёжный партнёр (merchant of record), он же отвечает за налоги и чеки; к самой покупке применяются условия Polar. Данные вашей карты мы никогда не видим.',
+    'Free 套餐免费。Pro 每月 $15；即使以后涨价，只要你的订阅保持有效，你的价格不变。付款由我们的销售方（merchant of record）Polar 处理，Polar 同时负责税费和收据；购买本身适用 Polar 的条款。我们永远看不到你的银行卡信息。',
+    'แพ็กเกจ Free ไม่มีค่าใช้จ่าย Pro ราคาเดือนละ $15 หากราคาขึ้นในภายหลัง ราคาของคุณจะคงเดิมตราบที่การสมัครยังใช้งานอยู่ การชำระเงินดำเนินการโดย Polar ผู้ขายของเรา (merchant of record) ซึ่งดูแลภาษีและใบเสร็จด้วย ข้อกำหนดของ Polar ใช้กับการซื้อนั้น เราไม่เคยเห็นข้อมูลบัตรของคุณ'),
   'terms.plans2': L(
     'One month of Pro can also be bought once: it does not renew. Pro renews every month until you cancel. You can cancel any time in the profile menu (Manage subscription); Pro then stays on until the end of the month you have paid for, and no further payments are taken. We do not refund partial months, but if something went wrong, write to us within 14 days of a payment and we will make it right. None of this limits the rights you have under consumer law.',
     'Можно также разово купить один месяц Pro: он не продлевается. Pro продлевается каждый месяц, пока вы его не отмените. Отменить можно в любой момент в меню профиля («Управлять подпиской»); Pro останется до конца оплаченного месяца, и новых списаний не будет. За неполные месяцы деньги не возвращаются, но если что-то пошло не так, напишите нам в течение 14 дней после платежа, и мы всё исправим. Это не ограничивает ваши права по закону о защите прав потребителей.',

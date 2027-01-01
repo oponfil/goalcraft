@@ -1,7 +1,7 @@
 // The demo: made-up funnels from src/data.js, with time running fast.
-import { FUNNELS, SUP_RUNS } from './data.js?v=4c0f4a90';
-import { mountDashboard } from './dashboard.js?v=4c0f4a90';
-import { t } from './i18n.js?v=4c0f4a90';
+import { FUNNELS, SUP_RUNS } from './data.js?v=751c7d9e';
+import { mountDashboard } from './dashboard.js?v=751c7d9e';
+import { t } from './i18n.js?v=751c7d9e';
 
 // The demo's pace (Limits): set here, it stays for the visit.
 let demoOff = new Set(), demoGoals = new Map([['claude', { plan: 80, stop: 95 }]]);
